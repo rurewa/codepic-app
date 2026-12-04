@@ -12,7 +12,9 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/storage"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"fyne.io/fyne/v2/driver/desktop"
 
 	"github.com/rurewa/codepic-app/internal/app"
 	"github.com/rurewa/codepic-app/internal/render"
@@ -48,6 +50,8 @@ type View struct {
 
 	presetSelect *widget.Select
 
+	tabs *container.AppTabs // ссылка на вкладки для горячей клавиши
+
 	themeIDByName map[string]string
 	langIDByName  map[string]string
 	presetNames   []string
@@ -62,7 +66,6 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 		langIDByName:  make(map[string]string),
 	}
 
-	// Загружаем последний стиль и язык из конфига.
 	if cfg, err := svc.Config(); err == nil {
 		v.style = cfg.LastStyle
 		if cfg.LastLanguage != "" {
@@ -92,12 +95,28 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 		}
 	}
 
-	split := container.NewHSplit(v.editor, v.preview)
-	split.SetOffset(0.4)
+	// Две вкладки с иконками: Редактор и Превью.
+	v.tabs = container.NewAppTabs(
+		container.NewTabItemWithIcon("Редактор", theme.DocumentIcon(), v.editor),
+		container.NewTabItemWithIcon("Превью", theme.MediaPhotoIcon(), v.preview),
+	)
+	v.tabs.SetTabLocation(container.TabLocationTop)
 
-	body := container.NewBorder(toolbar, v.status, nil, sidebar, split)
+	body := container.NewBorder(toolbar, v.status, nil, sidebar, v.tabs)
 	w.SetContent(body)
 	w.Resize(fyne.NewSize(1400, 900))
+
+	// Горячая клавиша Ctrl+Tab — переключение между вкладками.
+	w.Canvas().AddShortcut(
+		&desktop.CustomShortcut{KeyName: fyne.KeyTab, Modifier: fyne.KeyModifierControl},
+		func(_ fyne.Shortcut) {
+			if v.tabs.SelectedIndex() == 0 {
+				v.tabs.SelectIndex(1)
+			} else {
+				v.tabs.SelectIndex(0)
+			}
+		},
+	)
 
 	// Сохранение состояния при закрытии окна.
 	w.SetCloseIntercept(func() {

@@ -4,23 +4,31 @@ on:
   push:
     tags:
       - 'v*.*.*'
-  workflow_dispatch:  # ручной запуск для отладки
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   build:
-    name: Build ${{ matrix.target }}
+    name: Build ${{ matrix.target }}${{ matrix.suffix }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: linux
-            ext: ''
+            suffix: ''
+            tags: ''
+          - target: linux
+            suffix: '-cjk'
+            tags: 'cjk'
           - target: windows
-            ext: '.exe'
+            suffix: ''
+            tags: ''
+          - target: windows
+            suffix: '-cjk'
+            tags: 'cjk'
 
     steps:
       - name: Checkout
@@ -37,14 +45,19 @@ jobs:
       - name: Install fyne-cross
         run: go install github.com/fyne-io/fyne-cross@latest
 
-      # --- GUI ---
       - name: Build GUI with fyne-cross
         run: |
+          TAGS_FLAG=""
+          if [ -n "${{ matrix.tags }}" ]; then
+            TAGS_FLAG="-tags=${{ matrix.tags }}"
+          fi
+          echo "TAGS_FLAG=$TAGS_FLAG"
           fyne-cross ${{ matrix.target }} \
             -arch=amd64 \
             -icon assets/icons/icon.png \
             -app-id io.github.rurewa.codepic \
-            -name codepic \
+            -name codepic${{ matrix.suffix }} \
+            $TAGS_FLAG \
             -ldflags=-s \
             -ldflags=-w \
             ./cmd/codepic
@@ -54,59 +67,51 @@ jobs:
           echo "=== fyne-cross/dist/${{ matrix.target }}-amd64 ==="
           ls -lah fyne-cross/dist/${{ matrix.target }}-amd64/ || true
 
-      # --- CLI ---
       - name: Build CLI
         run: |
           if [ "${{ matrix.target }}" = "linux" ]; then
-            CGO_ENABLED=0 go build -ldflags="-s -w" -o codepic-cli-linux-amd64 ./cmd/codepic-cli
+            CGO_ENABLED=0 go build -tags="${{ matrix.tags }}" -ldflags="-s -w" \
+              -o codepic-cli-linux-amd64${{ matrix.suffix }} ./cmd/codepic-cli
           else
-            GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o codepic-cli-windows-amd64.exe ./cmd/codepic-cli
+            GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags="${{ matrix.tags }}" -ldflags="-s -w" \
+              -o codepic-cli-windows-amd64${{ matrix.suffix }}.exe ./cmd/codepic-cli
           fi
 
-      # --- Установка nfpm (только Linux) ---
       - name: Install nfpm
         if: matrix.target == 'linux'
         run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
 
-      # --- .deb и .rpm ---
       - name: Build .deb and .rpm
         if: matrix.target == 'linux'
         run: |
-          # 1. Распаковываем архив, созданный fyne-cross
           mkdir -p extracted
           ARCHIVE=$(find fyne-cross/dist/linux-amd64 -maxdepth 1 -name '*.tar.xz' | head -n1)
           if [ -z "$ARCHIVE" ]; then
-            echo "❌ Не найден .tar.xz в fyne-cross/dist/linux-amd64/"
+            echo "❌ Не найден .tar.xz"
             ls -R fyne-cross/dist/linux-amd64/
             exit 1
           fi
-          echo "Найден архив: $ARCHIVE"
           tar -xf "$ARCHIVE" -C extracted
 
-          # 2. Ищем бинарник
-          BIN_PATH=$(find extracted -type f -name 'codepic' | head -n1)
+          BIN_PATH=$(find extracted -type f \( -name 'codepic' -o -name 'codepic-cjk' \) | head -n1)
           if [ -z "$BIN_PATH" ]; then
-            echo "❌ Не найден бинарник codepic в распакованном архиве"
+            echo "❌ Не найден бинарник в архиве"
             ls -R extracted/
             exit 1
           fi
-          echo "Найден бинарник: $BIN_PATH"
 
-          # 3. Готовим пакет
           mkdir -p package-root/usr/bin artifacts
-          cp "$BIN_PATH" package-root/usr/bin/codepic
-          chmod +x package-root/usr/bin/codepic
+          cp "$BIN_PATH" package-root/usr/bin/codepic${{ matrix.suffix }}
+          chmod +x package-root/usr/bin/codepic${{ matrix.suffix }}
 
-          # 4. Версия: из тега или fallback для ручного запуска
           VERSION="${GITHUB_REF_NAME#v}"
           if ! [[ "$VERSION" =~ ^[0-9] ]]; then
             VERSION="0.0.0-dev"
           fi
           echo "Версия пакета: $VERSION"
 
-          # 5. nfpm.yaml
           cat > nfpm.yaml <<EOF
-          name: "codepic"
+          name: "codepic${{ matrix.suffix }}"
           arch: "amd64"
           platform: "linux"
           version: "$VERSION"
@@ -118,36 +123,34 @@ jobs:
           homepage: "https://github.com/rurewa/codepic-app"
           license: "MIT"
           contents:
-            - src: package-root/usr/bin/codepic
-              dst: /usr/bin/codepic
+            - src: package-root/usr/bin/codepic${{ matrix.suffix }}
+              dst: /usr/bin/codepic${{ matrix.suffix }}
             - src: assets/icons/icon.png
-              dst: /usr/share/icons/hicolor/256x256/apps/codepic.png
+              dst: /usr/share/icons/hicolor/256x256/apps/codepic${{ matrix.suffix }}.png
           EOF
 
           nfpm package --packager deb --target artifacts/ -f nfpm.yaml
           nfpm package --packager rpm --target artifacts/ -f nfpm.yaml
 
-          # 6. Приводим имена к предсказуемым
           DEB_FILE=$(find artifacts -maxdepth 1 -name '*.deb' | head -n1)
           RPM_FILE=$(find artifacts -maxdepth 1 -name '*.rpm' | head -n1)
-          [ -n "$DEB_FILE" ] && mv "$DEB_FILE" artifacts/codepic-linux-amd64.deb
-          [ -n "$RPM_FILE" ] && mv "$RPM_FILE" artifacts/codepic-linux-amd64.rpm
+          [ -n "$DEB_FILE" ] && mv "$DEB_FILE" artifacts/codepic-linux-amd64${{ matrix.suffix }}.deb
+          [ -n "$RPM_FILE" ] && mv "$RPM_FILE" artifacts/codepic-linux-amd64${{ matrix.suffix }}.rpm
 
           echo "=== artifacts после nfpm ==="
           ls -lah artifacts/
 
-      # --- Сбор артефактов ---
       - name: Collect artifacts
         run: |
           mkdir -p artifacts
           if [ "${{ matrix.target }}" = "linux" ]; then
             ARCHIVE=$(find fyne-cross/dist/linux-amd64 -maxdepth 1 -name '*.tar.xz' | head -n1)
-            cp "$ARCHIVE" artifacts/codepic-linux-amd64.tar.xz
-            cp codepic-cli-linux-amd64 artifacts/codepic-cli-linux-amd64
+            cp "$ARCHIVE" artifacts/codepic-linux-amd64${{ matrix.suffix }}.tar.xz
+            cp codepic-cli-linux-amd64${{ matrix.suffix }} artifacts/codepic-cli-linux-amd64${{ matrix.suffix }}
           else
             ARCHIVE=$(find fyne-cross/dist/windows-amd64 -maxdepth 1 -name '*.zip' | head -n1)
-            cp "$ARCHIVE" artifacts/codepic-windows-amd64.zip
-            cp codepic-cli-windows-amd64.exe artifacts/codepic-cli-windows-amd64.exe
+            cp "$ARCHIVE" artifacts/codepic-windows-amd64${{ matrix.suffix }}.zip
+            cp codepic-cli-windows-amd64${{ matrix.suffix }}.exe artifacts/codepic-cli-windows-amd64${{ matrix.suffix }}.exe
           fi
           echo "=== artifacts ==="
           ls -lah artifacts/
@@ -155,7 +158,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: artifacts-${{ matrix.target }}
+          name: artifacts-${{ matrix.target }}${{ matrix.suffix }}
           path: artifacts/
           if-no-files-found: error
 
@@ -176,8 +179,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            artifacts/*
+          files: artifacts/*
           draft: false
           prerelease: false
           generate_release_notes: true

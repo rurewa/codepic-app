@@ -8,7 +8,6 @@ import (
 
 	"github.com/fogleman/gg"
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/opentype"
 
 	"github.com/rurewa/codepic-app/internal/highlight"
@@ -76,7 +75,7 @@ func loadFont() (*opentype.Font, error) {
 	if monoFont != nil {
 		return monoFont, nil
 	}
-	f, err := opentype.Parse(gomono.TTF)
+	f, err := opentype.Parse(fontBytes)
 	if err != nil {
 		return nil, fmt.Errorf("render: parse font: %w", err)
 	}

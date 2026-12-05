@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -11,12 +10,13 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	"fyne.io/fyne/v2/driver/desktop"
 
 	"github.com/rurewa/codepic-app/internal/app"
+	"github.com/rurewa/codepic-app/internal/i18n"
 	"github.com/rurewa/codepic-app/internal/render"
 )
 
@@ -35,22 +35,44 @@ type View struct {
 	lastPreset  string
 	debounce    *time.Timer
 
-	langSelect  *widget.Select
-	themeSelect *widget.Select
+	// Toolbar
+	codeLangLabel *widget.Label
+	themeLabel    *widget.Label
+	langSelect    *widget.Select
+	themeSelect   *widget.Select
+	copyBtn       *widget.Button
+	saveBtn       *widget.Button
 
-	paddingSlider *widget.Slider
-	fontSlider    *widget.Slider
-	radiusSlider  *widget.Slider
+	// Sidebar — Presets
+	presetsHeader   *widget.Label
+	presetSelect    *widget.Select
+	loadPresetBtn   *widget.Button
+	saveAsPresetBtn *widget.Button
+	deletePresetBtn *widget.Button
 
+	// Sidebar — Appearance
+	appearanceHeader *widget.Label
+	paddingLabel     *widget.Label
+	fontLabel        *widget.Label
+	radiusLabel      *widget.Label
+	paddingSlider    *widget.Slider
+	fontSlider       *widget.Slider
+	radiusSlider     *widget.Slider
 	lineNumsCheck    *widget.Check
 	windowDotsCheck  *widget.Check
 	shadowCheck      *widget.Check
 	gradientCheck    *widget.Check
 	transparentCheck *widget.Check
 
-	presetSelect *widget.Select
+	// Sidebar — Settings
+	settingsHeader *widget.Label
+	uiLangLabel    *widget.Label
+	uiLangSelect   *widget.Select
 
-	tabs *container.AppTabs // ссылка на вкладки для горячей клавиши
+	// Tabs
+	tabs           *container.AppTabs
+	tabEditorItem  *container.TabItem
+	tabPreviewItem *container.TabItem
 
 	themeIDByName map[string]string
 	langIDByName  map[string]string
@@ -66,7 +88,9 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 		langIDByName:  make(map[string]string),
 	}
 
-	if cfg, err := svc.Config(); err == nil {
+	// Загружаем конфиг и определяем язык интерфейса ДО создания виджетов.
+	cfg, cfgErr := svc.Config()
+	if cfgErr == nil {
 		v.style = cfg.LastStyle
 		if cfg.LastLanguage != "" {
 			v.currentLang = cfg.LastLanguage
@@ -74,18 +98,23 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 		if cfg.LastPreset != "" {
 			v.lastPreset = cfg.LastPreset
 		}
+		if cfg.Language != "" {
+			i18n.SetLanguage(i18n.Lang(cfg.Language))
+		} else {
+			i18n.SetLanguage(i18n.DetectSystem())
+		}
 	} else {
 		v.style = render.DefaultStyle()
+		i18n.SetLanguage(i18n.DetectSystem())
 	}
 
 	v.editor = v.buildEditor()
 	v.preview = v.buildPreview()
-	v.status = widget.NewLabel("Готов")
+	v.status = widget.NewLabel(i18n.T(i18n.Ready))
 
 	sidebar := v.buildSidebar()
 	toolbar := v.buildToolbar()
 
-	// Восстанавливаем последний выбранный пресет в списке.
 	if v.lastPreset != "" {
 		for _, name := range v.presetNames {
 			if name == v.lastPreset {
@@ -95,18 +124,15 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 		}
 	}
 
-	// Две вкладки с иконками: Редактор и Превью.
-	v.tabs = container.NewAppTabs(
-		container.NewTabItemWithIcon("Редактор", theme.DocumentIcon(), v.editor),
-		container.NewTabItemWithIcon("Превью", theme.MediaPhotoIcon(), v.preview),
-	)
+	v.tabEditorItem = container.NewTabItemWithIcon(i18n.T(i18n.TabEditor), theme.DocumentIcon(), v.editor)
+	v.tabPreviewItem = container.NewTabItemWithIcon(i18n.T(i18n.TabPreview), theme.MediaPhotoIcon(), v.preview)
+	v.tabs = container.NewAppTabs(v.tabEditorItem, v.tabPreviewItem)
 	v.tabs.SetTabLocation(container.TabLocationTop)
 
 	body := container.NewBorder(toolbar, v.status, nil, sidebar, v.tabs)
 	w.SetContent(body)
 	w.Resize(fyne.NewSize(1400, 900))
 
-	// Горячая клавиша Ctrl+Tab — переключение между вкладками.
 	w.Canvas().AddShortcut(
 		&desktop.CustomShortcut{KeyName: fyne.KeyTab, Modifier: fyne.KeyModifierControl},
 		func(_ fyne.Shortcut) {
@@ -118,7 +144,6 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 		},
 	)
 
-	// Сохранение состояния при закрытии окна.
 	w.SetCloseIntercept(func() {
 		v.saveState()
 		w.Close()
@@ -128,7 +153,6 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 	return v
 }
 
-// saveState сохраняет текущий стиль, язык и последний пресет в конфиг.
 func (v *View) saveState() {
 	if v.debounce != nil {
 		v.debounce.Stop()
@@ -140,14 +164,15 @@ func (v *View) saveState() {
 	cfg.LastStyle = v.style
 	cfg.LastLanguage = v.currentLang
 	cfg.LastPreset = v.lastPreset
+	cfg.Language = string(i18n.Current())
 	_ = v.svc.SaveConfig(cfg)
 }
 
-// --- Виджеты ---
+// --- Построение виджетов ---
 
 func (v *View) buildEditor() *widget.Entry {
 	e := widget.NewMultiLineEntry()
-	e.SetPlaceHolder("Вставьте код сюда…")
+	e.SetPlaceHolder("…")
 	e.Wrapping = fyne.TextWrapOff
 	e.SetMinRowsVisible(20)
 	e.OnChanged = func(string) { v.scheduleRender() }
@@ -162,8 +187,9 @@ func (v *View) buildPreview() *canvas.Image {
 }
 
 func (v *View) buildToolbar() fyne.CanvasObject {
-	langNames := []string{"Авто"}
-	v.langIDByName["Авто"] = "auto"
+	// Code language
+	langNames := []string{"Auto"}
+	v.langIDByName["Auto"] = "auto"
 	for _, l := range v.svc.ListLanguages() {
 		if l.ID == "plaintext" {
 			continue
@@ -175,7 +201,6 @@ func (v *View) buildToolbar() fyne.CanvasObject {
 		v.currentLang = v.langIDByName[name]
 		v.scheduleRender()
 	})
-
 	var selectedLangName string
 	for name, id := range v.langIDByName {
 		if id == v.currentLang {
@@ -186,10 +211,11 @@ func (v *View) buildToolbar() fyne.CanvasObject {
 	if selectedLangName != "" {
 		v.langSelect.SetSelected(selectedLangName)
 	} else {
-		v.langSelect.SetSelected("Авто")
+		v.langSelect.SetSelected("Auto")
 		v.currentLang = "auto"
 	}
 
+	// Theme
 	var themeNames []string
 	var selectedThemeName string
 	for _, th := range v.svc.ListThemes() {
@@ -207,40 +233,44 @@ func (v *View) buildToolbar() fyne.CanvasObject {
 		v.themeSelect.SetSelected(selectedThemeName)
 	}
 
-	copyBtn := widget.NewButton("Копировать", v.onCopy)
-	copyBtn.Importance = widget.HighImportance
+	v.codeLangLabel = widget.NewLabel(i18n.T(i18n.CodeLanguageLabel))
+	v.themeLabel = widget.NewLabel(i18n.T(i18n.ThemeLabel))
+
+	v.copyBtn = widget.NewButton(i18n.T(i18n.CopyButton), v.onCopy)
+	v.copyBtn.Importance = widget.HighImportance
 	if !v.svc.HasClipboard() {
-		copyBtn.Disable()
-		copyBtn.SetText("Копировать (нет буфера)")
+		v.copyBtn.Disable()
+		v.copyBtn.SetText(i18n.T(i18n.CopyNoClipboardButton))
 	}
-	saveBtn := widget.NewButton("Сохранить…", v.onSave)
+	v.saveBtn = widget.NewButton(i18n.T(i18n.SaveButton), v.onSave)
 
 	return container.NewHBox(
-		widget.NewLabel("Язык:"), v.langSelect,
-		widget.NewLabel("Тема:"), v.themeSelect,
+		v.codeLangLabel, v.langSelect,
+		v.themeLabel, v.themeSelect,
 		widget.NewSeparator(),
-		copyBtn, saveBtn,
+		v.copyBtn, v.saveBtn,
 	)
 }
 
 func (v *View) buildSidebar() fyne.CanvasObject {
 	// --- Пресеты ---
+	v.presetsHeader = widget.NewLabelWithStyle(i18n.T(i18n.PresetsHeader), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	v.presetSelect = widget.NewSelect([]string{}, func(string) {})
 	v.reloadPresets()
 
-	loadPresetBtn := widget.NewButton("Загрузить пресет", v.onLoadPreset)
-	savePresetBtn := widget.NewButton("Сохранить как пресет…", v.onSavePreset)
-	deletePresetBtn := widget.NewButton("Удалить пресет", v.onDeletePreset)
+	v.loadPresetBtn = widget.NewButton(i18n.T(i18n.LoadPresetButton), v.onLoadPreset)
+	v.saveAsPresetBtn = widget.NewButton(i18n.T(i18n.SaveAsPresetButton), v.onSavePreset)
+	v.deletePresetBtn = widget.NewButton(i18n.T(i18n.DeletePresetButton), v.onDeletePreset)
 
 	presetSection := container.NewVBox(
-		widget.NewLabelWithStyle("Пресеты", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		v.presetsHeader,
 		v.presetSelect,
-		container.NewGridWithColumns(2, loadPresetBtn, deletePresetBtn),
-		savePresetBtn,
+		container.NewGridWithColumns(2, v.loadPresetBtn, v.deletePresetBtn),
+		v.saveAsPresetBtn,
 		widget.NewSeparator(),
 	)
 
-	// --- Слайдеры ---
+	// --- Оформление ---
 	v.paddingSlider = widget.NewSlider(16, 128)
 	v.paddingSlider.Step = 4
 	v.paddingSlider.SetValue(float64(v.style.Padding))
@@ -265,32 +295,31 @@ func (v *View) buildSidebar() fyne.CanvasObject {
 		v.scheduleRender()
 	}
 
-	// --- Чекбоксы ---
-	v.lineNumsCheck = widget.NewCheck("Номера строк", func(b bool) {
+	v.lineNumsCheck = widget.NewCheck(i18n.T(i18n.LineNumbersCheck), func(b bool) {
 		v.style.ShowLineNumbers = b
 		v.scheduleRender()
 	})
 	v.lineNumsCheck.SetChecked(v.style.ShowLineNumbers)
 
-	v.windowDotsCheck = widget.NewCheck("Три точки", func(b bool) {
+	v.windowDotsCheck = widget.NewCheck(i18n.T(i18n.WindowDotsCheck), func(b bool) {
 		v.style.ShowWindowDots = b
 		v.scheduleRender()
 	})
 	v.windowDotsCheck.SetChecked(v.style.ShowWindowDots)
 
-	v.shadowCheck = widget.NewCheck("Тень", func(b bool) {
+	v.shadowCheck = widget.NewCheck(i18n.T(i18n.ShadowCheck), func(b bool) {
 		v.style.Shadow = b
 		v.scheduleRender()
 	})
 	v.shadowCheck.SetChecked(v.style.Shadow)
 
-	v.gradientCheck = widget.NewCheck("Градиентный фон", func(b bool) {
+	v.gradientCheck = widget.NewCheck(i18n.T(i18n.GradientCheck), func(b bool) {
 		v.style.Gradient = b
 		v.scheduleRender()
 	})
 	v.gradientCheck.SetChecked(v.style.Gradient)
 
-	v.transparentCheck = widget.NewCheck("Прозрачный фон", func(b bool) {
+	v.transparentCheck = widget.NewCheck(i18n.T(i18n.TransparentCheck), func(b bool) {
 		v.style.Transparent = b
 		if b {
 			v.gradientCheck.Disable()
@@ -304,14 +333,16 @@ func (v *View) buildSidebar() fyne.CanvasObject {
 		v.gradientCheck.Disable()
 	}
 
+	v.appearanceHeader = widget.NewLabelWithStyle(i18n.T(i18n.AppearanceHeader), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	v.paddingLabel = widget.NewLabel(i18n.T(i18n.PaddingLabel))
+	v.fontLabel = widget.NewLabel(i18n.T(i18n.FontSizeLabel))
+	v.radiusLabel = widget.NewLabel(i18n.T(i18n.CornerRadiusLabel))
+
 	styleSection := container.NewVBox(
-		widget.NewLabelWithStyle("Оформление", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewLabel("Отступ"),
-		v.paddingSlider,
-		widget.NewLabel("Размер шрифта"),
-		v.fontSlider,
-		widget.NewLabel("Скругление"),
-		v.radiusSlider,
+		v.appearanceHeader,
+		v.paddingLabel, v.paddingSlider,
+		v.fontLabel, v.fontSlider,
+		v.radiusLabel, v.radiusSlider,
 		widget.NewSeparator(),
 		v.lineNumsCheck,
 		v.windowDotsCheck,
@@ -320,7 +351,91 @@ func (v *View) buildSidebar() fyne.CanvasObject {
 		v.transparentCheck,
 	)
 
-	return container.NewVScroll(container.NewVBox(presetSection, styleSection))
+	// --- Настройки (язык интерфейса) ---
+	v.settingsHeader = widget.NewLabelWithStyle(i18n.T(i18n.SettingsHeader), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	v.uiLangLabel = widget.NewLabel(i18n.T(i18n.UILanguageLabel))
+
+	var uiLangNames []string
+	for _, info := range i18n.AvailableLanguages {
+		uiLangNames = append(uiLangNames, info.Name)
+	}
+	v.uiLangSelect = widget.NewSelect(uiLangNames, nil) // callback ниже, после SetSelected
+
+	var currentUILangName string
+	for _, info := range i18n.AvailableLanguages {
+		if info.ID == i18n.Current() {
+			currentUILangName = info.Name
+			break
+		}
+	}
+	v.uiLangSelect.SetSelected(currentUILangName)
+
+	v.uiLangSelect.OnChanged = func(name string) {
+		for _, info := range i18n.AvailableLanguages {
+			if info.Name == name {
+				i18n.SetLanguage(info.ID)
+				break
+			}
+		}
+		v.refreshTranslations()
+	}
+
+	settingsSection := container.NewVBox(
+		widget.NewSeparator(),
+		v.settingsHeader,
+		v.uiLangLabel,
+		v.uiLangSelect,
+	)
+
+	return container.NewVScroll(container.NewVBox(presetSection, styleSection, settingsSection))
+}
+
+// refreshTranslations обновляет текст всех виджетов при смене языка.
+func (v *View) refreshTranslations() {
+	// Вкладки
+	v.tabEditorItem.Text = i18n.T(i18n.TabEditor)
+	v.tabPreviewItem.Text = i18n.T(i18n.TabPreview)
+	v.tabs.Refresh()
+
+	// Toolbar
+	v.codeLangLabel.SetText(i18n.T(i18n.CodeLanguageLabel))
+	v.themeLabel.SetText(i18n.T(i18n.ThemeLabel))
+	if v.svc.HasClipboard() {
+		v.copyBtn.SetText(i18n.T(i18n.CopyButton))
+	} else {
+		v.copyBtn.SetText(i18n.T(i18n.CopyNoClipboardButton))
+	}
+	v.saveBtn.SetText(i18n.T(i18n.SaveButton))
+
+	// Presets
+	v.presetsHeader.SetText(i18n.T(i18n.PresetsHeader))
+	v.loadPresetBtn.SetText(i18n.T(i18n.LoadPresetButton))
+	v.saveAsPresetBtn.SetText(i18n.T(i18n.SaveAsPresetButton))
+	v.deletePresetBtn.SetText(i18n.T(i18n.DeletePresetButton))
+
+	// Appearance
+	v.appearanceHeader.SetText(i18n.T(i18n.AppearanceHeader))
+	v.paddingLabel.SetText(i18n.T(i18n.PaddingLabel))
+	v.fontLabel.SetText(i18n.T(i18n.FontSizeLabel))
+	v.radiusLabel.SetText(i18n.T(i18n.CornerRadiusLabel))
+
+	v.lineNumsCheck.Text = i18n.T(i18n.LineNumbersCheck)
+	v.lineNumsCheck.Refresh()
+	v.windowDotsCheck.Text = i18n.T(i18n.WindowDotsCheck)
+	v.windowDotsCheck.Refresh()
+	v.shadowCheck.Text = i18n.T(i18n.ShadowCheck)
+	v.shadowCheck.Refresh()
+	v.gradientCheck.Text = i18n.T(i18n.GradientCheck)
+	v.gradientCheck.Refresh()
+	v.transparentCheck.Text = i18n.T(i18n.TransparentCheck)
+	v.transparentCheck.Refresh()
+
+	// Settings
+	v.settingsHeader.SetText(i18n.T(i18n.SettingsHeader))
+	v.uiLangLabel.SetText(i18n.T(i18n.UILanguageLabel))
+
+	// Status bar
+	v.refreshPreview()
 }
 
 // --- Пресеты ---
@@ -341,7 +456,7 @@ func (v *View) reloadPresets() {
 func (v *View) onLoadPreset() {
 	name := v.presetSelect.Selected
 	if name == "" {
-		dialog.ShowInformation("CodePic", "Выберите пресет в списке", v.window)
+		dialog.ShowInformation("CodePic", i18n.T(i18n.SelectPresetMessage), v.window)
 		return
 	}
 	cfg, err := v.svc.Config()
@@ -358,24 +473,24 @@ func (v *View) onLoadPreset() {
 	v.lastPreset = name
 	v.applyStyleToUI()
 	v.scheduleRender()
-	v.status.SetText(fmt.Sprintf("Загружен пресет: %s", name))
+	v.status.SetText(i18n.Tf(i18n.PresetLoadedFormat, name))
 }
 
 func (v *View) onSavePreset() {
 	nameEntry := widget.NewEntry()
-	nameEntry.SetPlaceHolder("например, my-dark")
+	nameEntry.SetPlaceHolder(i18n.T(i18n.PresetNamePlaceholder))
 
 	items := []*widget.FormItem{
-		widget.NewFormItem("Имя пресета", nameEntry),
+		widget.NewFormItem(i18n.T(i18n.PresetNameLabel), nameEntry),
 	}
 
-	d := dialog.NewForm("Сохранить пресет", "Сохранить", "Отмена", items, func(ok bool) {
+	d := dialog.NewForm(i18n.T(i18n.SavePresetDialogTitle), i18n.T(i18n.SaveAction), i18n.T(i18n.CancelAction), items, func(ok bool) {
 		if !ok {
 			return
 		}
 		name := nameEntry.Text
 		if name == "" {
-			dialog.ShowInformation("CodePic", "Имя не может быть пустым", v.window)
+			dialog.ShowInformation("CodePic", i18n.T(i18n.PresetNameEmptyMessage), v.window)
 			return
 		}
 		if _, err := v.svc.AddPreset(name, v.style); err != nil {
@@ -385,7 +500,7 @@ func (v *View) onSavePreset() {
 		v.reloadPresets()
 		v.presetSelect.SetSelected(name)
 		v.lastPreset = name
-		v.status.SetText(fmt.Sprintf("Пресет %q сохранён", name))
+		v.status.SetText(i18n.Tf(i18n.PresetSavedFormat, name))
 	}, v.window)
 	d.Resize(fyne.NewSize(500, 200))
 	d.Show()
@@ -394,12 +509,12 @@ func (v *View) onSavePreset() {
 func (v *View) onDeletePreset() {
 	name := v.presetSelect.Selected
 	if name == "" {
-		dialog.ShowInformation("CodePic", "Выберите пресет в списке", v.window)
+		dialog.ShowInformation("CodePic", i18n.T(i18n.SelectPresetMessage), v.window)
 		return
 	}
 	dialog.ShowConfirm(
-		"Удалить пресет",
-		fmt.Sprintf("Удалить пресет %q?", name),
+		i18n.T(i18n.DeletePresetDialogTitle),
+		i18n.Tf(i18n.DeletePresetConfirmFormat, name),
 		func(ok bool) {
 			if !ok {
 				return
@@ -413,7 +528,7 @@ func (v *View) onDeletePreset() {
 				v.lastPreset = ""
 				v.presetSelect.ClearSelected()
 			}
-			v.status.SetText(fmt.Sprintf("Пресет %q удалён", name))
+			v.status.SetText(i18n.Tf(i18n.PresetDeletedFormat, name))
 		},
 		v.window,
 	)
@@ -455,31 +570,31 @@ func (v *View) scheduleRender() {
 func (v *View) refreshPreview() {
 	code := v.editor.Text
 	if code == "" {
-		v.status.SetText("Введите код для превью")
+		v.status.SetText(i18n.T(i18n.EnterCodeForPreview))
 		return
 	}
 	img, err := v.svc.RenderPreview(code, v.currentLang, v.style)
 	if err != nil {
-		v.status.SetText(fmt.Sprintf("Ошибка рендера: %v", err))
+		v.status.SetText(i18n.Tf(i18n.RenderErrorFormat, err))
 		return
 	}
 	v.preview.Image = img
 	v.preview.Refresh()
-	v.status.SetText(fmt.Sprintf("Lang: %s  •  Theme: %s", v.svc.DetectLanguage(code), v.style.ThemeID))
+	v.status.SetText(i18n.Tf(i18n.StatusFormat, v.svc.DetectLanguage(code), v.style.ThemeID))
 }
 
 // --- Действия ---
 
 func (v *View) onCopy() {
 	if !v.svc.HasClipboard() {
-		dialog.ShowInformation("CodePic", "Буфер обмена недоступен в этом окружении", v.window)
+		dialog.ShowInformation("CodePic", i18n.T(i18n.ClipboardUnavailable), v.window)
 		return
 	}
 	if err := v.svc.CopyToClipboard(v.editor.Text, v.currentLang, v.style); err != nil {
 		dialog.ShowError(err, v.window)
 		return
 	}
-	dialog.ShowInformation("CodePic", "Изображение скопировано в буфер обмена", v.window)
+	dialog.ShowInformation("CodePic", i18n.T(i18n.ImageCopied), v.window)
 }
 
 func (v *View) onSave() {
@@ -501,7 +616,7 @@ func (v *View) onSave() {
 			dialog.ShowError(encErr, v.window)
 			return
 		}
-		v.status.SetText("Сохранено: " + w.URI().Path())
+		v.status.SetText(i18n.Tf(i18n.SavedFormat, w.URI().Path()))
 	}, v.window)
 
 	d.SetFileName("codepic.png")

@@ -25,6 +25,7 @@ type Config struct {
 	Version      int          `json:"version"`
 	LastLanguage string       `json:"last_language"`
 	LastPreset   string       `json:"last_preset"`
+	Language     string       `json:"language"` // UI language: en, ru, zh
 	LastStyle    render.Style `json:"last_style"`
 	Presets      []Preset     `json:"presets"`
 	WindowWidth  int          `json:"window_width"`
@@ -37,6 +38,7 @@ func DefaultConfig() Config {
 		Version:      Version,
 		LastLanguage: "auto",
 		LastPreset:   "",
+		Language: "", // пусто = автоопределение при первом запуске
 		LastStyle:    render.DefaultStyle(),
 		Presets:      nil,
 		WindowWidth:  1200,

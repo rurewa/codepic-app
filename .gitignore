@@ -5,6 +5,13 @@
 *.test
 *.out
 
+# Собранные бинарники (все варианты: std, cjk, cli)
+codepic
+codepic-*
+/codepic
+/codepic-*
+*.exe
+
 # Go
 vendor/
 go.work

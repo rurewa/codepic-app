@@ -165,6 +165,7 @@ jobs:
   release:
     name: Publish Release
     needs: build
+    if: startsWith(github.ref, 'refs/tags/')   # ← только для тегов
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts

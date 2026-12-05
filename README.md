@@ -317,17 +317,24 @@ This project is distributed under the **MIT** license. See [LICENSE](LICENSE).
 
 ## 🗺 Roadmap
 
+### Done
 - [x] v1.0.0 — first release (Linux static musl, Windows)
 - [x] CI/CD: GitHub Actions + `fyne-cross`, `.deb`, `.rpm`
 - [x] Styling presets
 - [x] Saving the last style, language, and preset
 - [x] Transparent background
 - [x] v1.2.0 — Editor/Preview tabs, CJK edition, i18n (EN/RU/ZH)
-- [ ] Color picker for background and gradient
-- [ ] AppImage
-- [ ] `.desktop` file in `.deb`/`.rpm` (desktop menu integration)
-- [ ] Ligatures (`!=` → `≠`, `->` → `→`)
-- [ ] Syntax highlighting in the editor (`TextGrid` preview)
+
+### Planned
+- [ ] `.desktop` file in `.deb`/`.rpm` — desktop menu integration *(quick)*
+- [ ] AppImage *(infrastructure ready)*
+- [ ] Saving window size and position *(quick)*
+- [ ] `--remove-preset` in CLI *(quick)*
+- [ ] Color picker for background and gradient *(medium)*
+- [ ] Multilingual release notes (`docs/release-notes/<tag>/{en,ru,zh}.md`) *(organizational)*
+- [ ] Ligatures (`!=` → `≠`, `->` → `→`) *(large task: `go-text/typesetting`)*
+- [ ] Syntax highlighting in the editor (`TextGrid`) *(large task)*
+- [ ] Black-and-white emoji fallback via Noto Emoji *(if requested)*
 
 ---
 

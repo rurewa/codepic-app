@@ -9,38 +9,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Planned
+- `.desktop` file in `.deb`/`.rpm` packages (desktop menu integration)
+- AppImage in the CI release pipeline
+- `--remove-preset` flag in CLI
+- Color picker for background and gradient
+- Ligatures support (`!=` → `≠`, `->` → `→`)
+- Syntax highlighting in the editor (`TextGrid` preview)
+- Black-and-white emoji fallback via Noto Emoji
+
+## [1.3.1] - 2026-12-09
+
 ### Fixed
 - Windows GUI archive (`codepic-windows-amd64.zip` / `-cjk.zip`) was missing
-  from the v1.3.0 release due to a silent `Collect artifacts` failure in CI.
-  The step now fails loudly and supports both `.zip` and bare `.exe` output
-  from `fyne-cross`.
+  from the v1.3.0 release because the `Collect artifacts` step in CI did not
+  fail when `find` returned an empty result. The step now:
+  - fails loudly if neither `.zip` nor `.exe` is found;
+  - supports both `fyne-cross` output formats (`.zip` and bare `.exe`,
+    repackaging the latter into `.zip` on the fly);
+  - sanity-checks that the Standard job gets a non-CJK archive and the CJK
+    job gets a CJK one.
+- CJK pattern in `Collect artifacts` (`*-cjk-*`) did not match `fyne-cross`
+  output `codepic-cjk.zip` (dot after `cjk`, not hyphen). The pattern is now
+  `*-cjk*`, which matches both `codepic-cjk.zip` and
+  `codepic-windows-amd64-cjk.zip`.
+- Added a `Verify expected artifacts are present` step in the release job
+  that aborts publication if any of the 12 expected files is missing.
 
-## [1.3.0] - 2026-12-XX
+## [1.3.0] - 2026-12-07
 
 ### Added
 - Saving window size across restarts.
 - `--reset-window` flag to reset the window size to defaults (1400×900).
 
 ### Fixed
-- Text disappearing in light themes (GitHub Light, Solarized Light, Gruvbox Light,
-  Friendly, Visual Studio, Xcode, Tango, Emacs). The foreground color is now read
-  from the `Text` entry when `Background.Colour` is unset, with a luminance-based
-  fallback (black on light background, off-white on dark) as a safety net.
+- Text disappearing in light themes (GitHub Light, Solarized Light,
+  Gruvbox Light, Friendly, Visual Studio, Xcode, Tango, Emacs). The foreground
+  color is now read from the `Text` entry when `Background.Colour` is unset,
+  with a luminance-based fallback (black on light background, off-white on
+  dark) as a safety net.
+  This bug existed since v1.0.0 but only affected light themes.
 
 ### Known limitations
 - Window position is not saved — Fyne's public API does not expose it
   (`desktop.Window` has no `Position()`), and on Wayland the compositor
   controls window position.
-
-### Planned
-- `.desktop` file in `.deb`/`.rpm` packages (desktop menu integration)
-- AppImage in the CI release pipeline
-- Saving window size and position
-- `--remove-preset` flag in CLI
-- Color picker for background and gradient
-- Ligatures support (`!=` → `≠`, `->` → `→`)
-- Syntax highlighting in the editor (`TextGrid` preview)
-- Black-and-white emoji fallback via Noto Emoji
 
 ## [1.2.0] - 2026-12-05
 
@@ -95,7 +108,8 @@ Tag `v1.1.0` was created during CI troubleshooting but was never published as a 
 - Wayland requires `wl-clipboard` for clipboard operations.
 - Windows binaries are not signed (SmartScreen warning on first launch).
 
-[Unreleased]: https://github.com/rurewa/codepic-app/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/rurewa/codepic-app/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/rurewa/codepic-app/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/rurewa/codepic-app/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/rurewa/codepic-app/compare/v1.0.0...v1.2.0
 [1.0.0]: https://github.com/rurewa/codepic-app/releases/tag/v1.0.0

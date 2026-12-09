@@ -324,14 +324,16 @@ python3 tools/genicon.py
 - [x] 保存最后的样式、语言和预设
 - [x] 透明背景
 - [x] v1.2.0 —— 编辑器/预览标签页、CJK 版本、i18n（EN/RU/ZH）
+- [x] 三语 README（EN/RU/ZH），带语言切换器
+- [x] v1.3.0 —— 保存窗口大小、浅色主题修复
+- [x] 多语言发布说明（`docs/release-notes/<tag>/{en,ru,zh}.md`）
+- [x] v1.3.1 —— 修复发布流程中缺失的 Windows GUI 归档
 
 ### 计划中
 - [ ] `.deb`/`.rpm` 中的 `.desktop` 文件 —— 桌面菜单集成 *（快速）*
 - [ ] AppImage *（基础设施已就绪）*
-- [ ] 保存窗口大小和位置 *（快速）*
 - [ ] CLI 中的 `--remove-preset` *（快速）*
 - [ ] 背景和渐变的颜色选择器 *（中等）*
-- [ ] 多语言发布说明（`docs/release-notes/<tag>/{en,ru,zh}.md`）*（组织性工作）*
 - [ ] 连字（`!=` → `≠`、`->` → `→`）*（大型任务：`go-text/typesetting`）*
 - [ ] 编辑器中的语法高亮（`TextGrid`）*（大型任务）*
 - [ ] 通过 Noto Emoji 实现的灰度 Emoji 回退 *（如有需求）*

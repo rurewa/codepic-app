@@ -336,6 +336,16 @@ This project is distributed under the **MIT** license. See [LICENSE](LICENSE).
 - [ ] Syntax highlighting in the editor (`TextGrid`) *(large task)*
 - [ ] Black-and-white emoji fallback via Noto Emoji *(if requested)*
 
+## 📚 Documentation
+
+- [CHANGELOG.md](CHANGELOG.md) — full history of changes
+- [README.ru.md](README.ru.md) — Русский
+- [README.zh.md](README.zh.md) — 中文
+
+---
+
+Have an idea or found a bug? Open an [Issue](https://github.com/rurewa/codepic-app/issues) or send a Pull Request.
+
 ---
 
 Have an idea or found a bug? Open an [Issue](https://github.com/rurewa/codepic-app/issues) or send a Pull Request.

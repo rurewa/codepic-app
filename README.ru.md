@@ -336,6 +336,12 @@ python3 tools/genicon.py
 - [ ] Подсветка кода в редакторе (`TextGrid`) *(большая задача)*
 - [ ] Fallback на ч/б эмодзи через Noto Emoji *(если появятся запросы)*
 
+## 📚 Документация
+
+- [CHANGELOG.md](CHANGELOG.md) — полная история изменений
+- [README.md](README.md) — English
+- [README.zh.md](README.zh.md) — 中文
+
 ---
 
 Есть идеи или нашли баг? Создавайте [Issue](https://github.com/rurewa/codepic-app/issues) или присылайте Pull Request.

@@ -336,6 +336,16 @@ python3 tools/genicon.py
 - [ ] 编辑器中的语法高亮（`TextGrid`）*（大型任务）*
 - [ ] 通过 Noto Emoji 实现的灰度 Emoji 回退 *（如有需求）*
 
+## 📚 文档
+
+- [CHANGELOG.md](CHANGELOG.md) — 完整变更历史
+- [README.md](README.md) — English
+- [README.ru.md](README.ru.md) — Русский
+
+---
+
+有想法或发现了 bug？请提交 [Issue](https://github.com/rurewa/codepic-app/issues) 或发送 Pull Request。
+
 ---
 
 有想法或发现了 bug？请提交 [Issue](https://github.com/rurewa/codepic-app/issues) 或发送 Pull Request。

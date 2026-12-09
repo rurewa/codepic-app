@@ -16,11 +16,21 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/rurewa/codepic-app/internal/app"
+	"github.com/rurewa/codepic-app/internal/config"
 	"github.com/rurewa/codepic-app/internal/i18n"
 	"github.com/rurewa/codepic-app/internal/render"
 )
 
 const debounceDelay = 400 * time.Millisecond
+
+// Разумные границы для размера окна — защита от порчи конфига
+// и невалидных значений.
+const (
+	minWindowW     = 400
+	minWindowH     = 300
+	defaultWindowW = 1400
+	defaultWindowH = 900
+)
 
 type View struct {
 	svc    *app.Service
@@ -79,7 +89,7 @@ type View struct {
 	presetNames   []string
 }
 
-func NewView(svc *app.Service, w fyne.Window) *View {
+func NewView(svc *app.Service, w fyne.Window, resetWindow bool) *View {
 	v := &View{
 		svc:           svc,
 		window:        w,
@@ -88,23 +98,26 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 		langIDByName:  make(map[string]string),
 	}
 
-	// Загружаем конфиг и определяем язык интерфейса ДО создания виджетов.
+	// Загружаем конфиг. Load() возвращает DefaultConfig() на ошибке,
+	// поэтому cfg всегда валиден — просто может быть дефолтным.
 	cfg, cfgErr := svc.Config()
-	if cfgErr == nil {
-		v.style = cfg.LastStyle
-		if cfg.LastLanguage != "" {
-			v.currentLang = cfg.LastLanguage
-		}
-		if cfg.LastPreset != "" {
-			v.lastPreset = cfg.LastPreset
-		}
-		if cfg.Language != "" {
-			i18n.SetLanguage(i18n.Lang(cfg.Language))
-		} else {
-			i18n.SetLanguage(i18n.DetectSystem())
-		}
-	} else {
+	if cfgErr != nil {
+		fyne.LogError("config load", cfgErr)
+	}
+
+	v.style = cfg.LastStyle
+	if v.style == (render.Style{}) {
 		v.style = render.DefaultStyle()
+	}
+	if cfg.LastLanguage != "" {
+		v.currentLang = cfg.LastLanguage
+	}
+	if cfg.LastPreset != "" {
+		v.lastPreset = cfg.LastPreset
+	}
+	if cfg.Language != "" {
+		i18n.SetLanguage(i18n.Lang(cfg.Language))
+	} else {
 		i18n.SetLanguage(i18n.DetectSystem())
 	}
 
@@ -131,8 +144,11 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 
 	body := container.NewBorder(toolbar, v.status, nil, sidebar, v.tabs)
 	w.SetContent(body)
-	w.Resize(fyne.NewSize(1400, 900))
 
+	// Восстанавливаем размер окна (или сбрасываем, если --reset-window).
+	v.restoreWindowState(cfg, resetWindow)
+
+	// Ctrl+Tab — переключение между вкладками.
 	w.Canvas().AddShortcut(
 		&desktop.CustomShortcut{KeyName: fyne.KeyTab, Modifier: fyne.KeyModifierControl},
 		func(_ fyne.Shortcut) {
@@ -153,6 +169,20 @@ func NewView(svc *app.Service, w fyne.Window) *View {
 	return v
 }
 
+// restoreWindowState применяет сохранённый размер окна.
+// Позиция не восстанавливается — публичный API Fyne её не предоставляет
+// (desktop.Window не имеет методов Position/Move), а на Wayland
+// позицией управляет композитор.
+func (v *View) restoreWindowState(cfg config.Config, reset bool) {
+	width, height := cfg.WindowWidth, cfg.WindowHeight
+	if reset || width < minWindowW || height < minWindowH {
+		width, height = defaultWindowW, defaultWindowH
+	}
+	v.window.Resize(fyne.NewSize(float32(width), float32(height)))
+	v.window.CenterOnScreen()
+}
+
+// saveState сохраняет текущий стиль, язык, пресет и размер окна.
 func (v *View) saveState() {
 	if v.debounce != nil {
 		v.debounce.Stop()
@@ -165,10 +195,19 @@ func (v *View) saveState() {
 	cfg.LastLanguage = v.currentLang
 	cfg.LastPreset = v.lastPreset
 	cfg.Language = string(i18n.Current())
+
+	// Сохраняем только размер окна. Позиция через публичный API
+	// Fyne недоступна (desktop.Window не имеет Position()).
+	if c := v.window.Canvas(); c != nil {
+		size := c.Size()
+		cfg.WindowWidth = int(size.Width)
+		cfg.WindowHeight = int(size.Height)
+	}
+
 	_ = v.svc.SaveConfig(cfg)
 }
 
-// --- Построение виджетов ---
+// --- Виджеты ---
 
 func (v *View) buildEditor() *widget.Entry {
 	e := widget.NewMultiLineEntry()
@@ -187,7 +226,6 @@ func (v *View) buildPreview() *canvas.Image {
 }
 
 func (v *View) buildToolbar() fyne.CanvasObject {
-	// Code language
 	langNames := []string{"Auto"}
 	v.langIDByName["Auto"] = "auto"
 	for _, l := range v.svc.ListLanguages() {
@@ -201,6 +239,7 @@ func (v *View) buildToolbar() fyne.CanvasObject {
 		v.currentLang = v.langIDByName[name]
 		v.scheduleRender()
 	})
+
 	var selectedLangName string
 	for name, id := range v.langIDByName {
 		if id == v.currentLang {
@@ -215,7 +254,6 @@ func (v *View) buildToolbar() fyne.CanvasObject {
 		v.currentLang = "auto"
 	}
 
-	// Theme
 	var themeNames []string
 	var selectedThemeName string
 	for _, th := range v.svc.ListThemes() {
@@ -359,7 +397,7 @@ func (v *View) buildSidebar() fyne.CanvasObject {
 	for _, info := range i18n.AvailableLanguages {
 		uiLangNames = append(uiLangNames, info.Name)
 	}
-	v.uiLangSelect = widget.NewSelect(uiLangNames, nil) // callback ниже, после SetSelected
+	v.uiLangSelect = widget.NewSelect(uiLangNames, nil)
 
 	var currentUILangName string
 	for _, info := range i18n.AvailableLanguages {
@@ -434,7 +472,7 @@ func (v *View) refreshTranslations() {
 	v.settingsHeader.SetText(i18n.T(i18n.SettingsHeader))
 	v.uiLangLabel.SetText(i18n.T(i18n.UILanguageLabel))
 
-	// Status bar
+	// Status bar и превью (обновляет статусную строку на новом языке)
 	v.refreshPreview()
 }
 

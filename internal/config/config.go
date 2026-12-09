@@ -30,6 +30,9 @@ type Config struct {
 	Presets      []Preset     `json:"presets"`
 	WindowWidth  int          `json:"window_width"`
 	WindowHeight int          `json:"window_height"`
+	WindowX      int          `json:"window_x"`
+	WindowY      int          `json:"window_y"`
+	WindowPosSet bool         `json:"window_pos_set"`
 }
 
 // DefaultConfig — значения при первом запуске.
@@ -38,29 +41,29 @@ func DefaultConfig() Config {
 		Version:      Version,
 		LastLanguage: "auto",
 		LastPreset:   "",
-		Language: "", // пусто = автоопределение при первом запуске
+		Language:     "",
 		LastStyle:    render.DefaultStyle(),
 		Presets:      nil,
-		WindowWidth:  1200,
-		WindowHeight: 800,
+		WindowWidth:  1400,
+		WindowHeight: 900,
+		WindowX:      0,
+		WindowY:      0,
+		WindowPosSet: false,
 	}
 }
 
 // Store — абстракция над хранилищем конфига.
-// Реализация — FileStore; для тестов можно подставить in-memory.
 type Store interface {
 	Load() (Config, error)
 	Save(Config) error
 	Path() string
 }
 
-// FileStore хранит конфиг в JSON-файле
-// (~/.config/codepic/config.json на Linux, %AppData%\codepic\config.json на Windows).
+// FileStore хранит конфиг в JSON-файле.
 type FileStore struct {
 	path string
 }
 
-// NewFileStore создаёт хранилище в стандартной директории конфигов.
 func NewFileStore() (*FileStore, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
@@ -69,17 +72,12 @@ func NewFileStore() (*FileStore, error) {
 	return &FileStore{path: filepath.Join(dir, "codepic", "config.json")}, nil
 }
 
-// NewFileStoreAt — для тестов: явный путь.
 func NewFileStoreAt(path string) *FileStore {
 	return &FileStore{path: path}
 }
 
 func (s *FileStore) Path() string { return s.path }
 
-// Load читает конфиг.
-//   - файла нет        → (DefaultConfig(), nil)
-//   - файл битый       → (DefaultConfig(), error)
-//   - версия новее     → (DefaultConfig(), error)
 func (s *FileStore) Load() (Config, error) {
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -110,7 +108,6 @@ func (s *FileStore) Load() (Config, error) {
 	return c, nil
 }
 
-// Save пишет конфиг атомарно: tmp-файл рядом + rename.
 func (s *FileStore) Save(c Config) error {
 	c.Version = Version
 

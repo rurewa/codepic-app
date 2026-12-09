@@ -1,34 +1,32 @@
-# Бинарники
+# --- Бинарники в корне (только корень, не cmd/codepic/) ---
 /codepic
-/codepic-cli
+/codepic-*
 *.exe
 *.test
 *.out
 
-# Собранные бинарники (все варианты: std, cjk, cli)
-codepic
-codepic-*
-/codepic
-/codepic-*
-*.exe
-
-# Go
+# --- Go ---
 vendor/
 go.work
 go.work.sum
 
-# IDE
+# --- IDE ---
 .idea/
 .vscode/
 *.swp
 
-# OS
+# --- OS ---
 .DS_Store
 Thumbs.db
 
-# fyne-cross артефакты
+# --- fyne-cross артефакты ---
 fyne-cross/
 
-# Локальные артефакты
-#*.png
-#!docs/*.release-body.md
+# --- Локальные артефакты сборки релиза ---
+release-body.md
+
+# --- Игнорируем сгенерированные PNG, но НЕ иконки и НЕ скриншоты ---
+*.png
+!docs/*.png
+!assets/icons/**/*.png
+!screenshots/*.png

@@ -50,6 +50,13 @@ var curated = []struct {
 	{"friendly", "Friendly"},
 }
 
+// Значения fallback, если стиль не задал фон или текст.
+var (
+	fallbackDarkBg  = color.RGBA{R: 40, G: 42, B: 54, A: 255}    // #282a36, как у Dracula
+	fallbackLightFg = color.RGBA{R: 0, G: 0, B: 0, A: 255}       // чёрный
+	fallbackDarkFg  = color.RGBA{R: 248, G: 248, B: 242, A: 255} // #f8f8f2, как у Dracula
+)
+
 // Builtin — провайдер встроенных тем на основе Chroma.
 func Builtin() Provider { return builtinProvider{} }
 
@@ -82,23 +89,60 @@ func (builtinProvider) Get(id string) (Theme, error) {
 }
 
 // makeTheme собирает Theme из зарегистрированного Chroma-стиля.
-// styles.Get возвращает Fallback, если стиль не найден, — это допустимая
-// деградация: цвета будут нейтральные, но приложение не упадёт.
+//
+// Цвет фона и текста в стилях Chroma может быть задан по-разному:
+//   - оба в записи Background: <entry type="Background" style="bg:#... #..."/>
+//   - фон в Background, текст в Text: <entry type="Background" style="bg:#..."/>
+//     плюс <entry type="Text" style="#..."/>
+//   - нигде (совсем редкий случай) — тогда используем fallback.
+//
+// Раньше цвет текста читался только из Background.Colour. У многих
+// светлых тем (github, friendly, vs, xcode, solarized-light) там пусто,
+// и текст отрисовывался прозрачным — «исчезал» на светлом фоне.
 func makeTheme(id, name string) Theme {
 	s := styles.Get(id)
 	bgEntry := s.Get(chroma.Background)
+	textEntry := s.Get(chroma.Text)
+
+	// 1. Фон
+	background := chromaToRGBA(bgEntry.Background)
+	if background == (color.RGBA{}) {
+		background = fallbackDarkBg
+	}
+
+	// 2. Цвет текста: Background.Colour → Text.Colour → эвристика.
+	foreground := chromaToRGBA(bgEntry.Colour)
+	if foreground == (color.RGBA{}) {
+		foreground = chromaToRGBA(textEntry.Colour)
+	}
+	if foreground == (color.RGBA{}) {
+		if isLightColor(background) {
+			foreground = fallbackLightFg
+		} else {
+			foreground = fallbackDarkFg
+		}
+	}
+
 	return Theme{
 		ID:          id,
 		Name:        name,
-		Background:  chromaToRGBA(bgEntry.Background),
-		Foreground:  chromaToRGBA(bgEntry.Colour),
+		Background:  background,
+		Foreground:  foreground,
 		ChromaStyle: s,
 	}
 }
 
+// isLightColor определяет, светлый ли фон. Порог 128 по перцептивной
+// яркости (Rec. 601) — стандартная формула для выбора «тёмный или светлый
+// текст поверх этого цвета».
+func isLightColor(c color.RGBA) bool {
+	luminance := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
+	return luminance > 128
+}
+
 // chromaToRGBA конвертирует chroma.Colour в color.RGBA.
 // Незаданный цвет (IsSet() == false) даёт прозрачный чёрный —
-// рендерер сам решит, что подставить.
+// вызывающий код сам решает, что подставить вместо него.
 func chromaToRGBA(c chroma.Colour) color.RGBA {
 	if !c.IsSet() {
 		return color.RGBA{}

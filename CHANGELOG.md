@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Windows GUI archive (`codepic-windows-amd64.zip` / `-cjk.zip`) was missing
+  from the v1.3.0 release due to a silent `Collect artifacts` failure in CI.
+  The step now fails loudly and supports both `.zip` and bare `.exe` output
+  from `fyne-cross`.
+
 ## [1.3.0] - 2026-12-XX
 
 ### Added

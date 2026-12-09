@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Text disappearing in light themes (GitHub Light, Solarized Light, etc.):
+  foreground color is now read from the `Text` entry when `Background.Colour`
+  is unset, with a luminance-based fallback as a safety net.
+
 ### Window size
 
 CodePic remembers the window size across restarts. Window position is not saved

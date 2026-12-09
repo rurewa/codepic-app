@@ -142,16 +142,53 @@ jobs:
 
       - name: Collect artifacts
         run: |
+          set -euo pipefail
           mkdir -p artifacts
+
           if [ "${{ matrix.target }}" = "linux" ]; then
             ARCHIVE=$(find fyne-cross/dist/linux-amd64 -maxdepth 1 -name '*.tar.xz' | head -n1)
-            cp "$ARCHIVE" artifacts/codepic-linux-amd64${{ matrix.suffix }}.tar.xz
-            cp codepic-cli-linux-amd64${{ matrix.suffix }} artifacts/codepic-cli-linux-amd64${{ matrix.suffix }}
+            if [ -z "$ARCHIVE" ]; then
+              echo "❌ No .tar.xz found in fyne-cross/dist/linux-amd64/"
+              ls -lah fyne-cross/dist/linux-amd64/ || true
+              exit 1
+            fi
+            echo "Found archive: $ARCHIVE"
+            cp "$ARCHIVE" "artifacts/codepic-linux-amd64${{ matrix.suffix }}.tar.xz"
+            cp "codepic-cli-linux-amd64${{ matrix.suffix }}" "artifacts/codepic-cli-linux-amd64${{ matrix.suffix }}"
           else
-            ARCHIVE=$(find fyne-cross/dist/windows-amd64 -maxdepth 1 -name '*.zip' | head -n1)
-            cp "$ARCHIVE" artifacts/codepic-windows-amd64${{ matrix.suffix }}.zip
-            cp codepic-cli-windows-amd64${{ matrix.suffix }}.exe artifacts/codepic-cli-windows-amd64${{ matrix.suffix }}.exe
+            # fyne-cross versions differ: some produce .zip, some .exe directly.
+            ZIP=$(find fyne-cross/dist/windows-amd64 -maxdepth 1 -name '*.zip' | head -n1)
+            if [ -n "$ZIP" ]; then
+              echo "Found .zip: $ZIP"
+              # Sanity check: standard build must NOT get a CJK archive, and vice versa.
+              EXPECTED_CJK=0
+              [ "${{ matrix.suffix }}" = "-cjk" ] && EXPECTED_CJK=1
+              case "$ZIP" in
+                *-cjk-*) ACTUAL_CJK=1 ;;
+                *)       ACTUAL_CJK=0 ;;
+              esac
+              if [ "$EXPECTED_CJK" != "$ACTUAL_CJK" ]; then
+                echo "❌ Mismatch: expected CJK=$EXPECTED_CJK, got archive $ZIP"
+                exit 1
+              fi
+              cp "$ZIP" "artifacts/codepic-windows-amd64${{ matrix.suffix }}.zip"
+            else
+              EXE=$(find fyne-cross/dist/windows-amd64 -maxdepth 1 -name '*.exe' | head -n1)
+              if [ -z "$EXE" ]; then
+                echo "❌ Neither .zip nor .exe found in fyne-cross/dist/windows-amd64/"
+                ls -lah fyne-cross/dist/windows-amd64/ || true
+                exit 1
+              fi
+              echo "No .zip from fyne-cross, packaging $EXE into .zip manually"
+              TMPDIR=$(mktemp -d)
+              cp "$EXE" "$TMPDIR/codepic${{ matrix.suffix }}.exe"
+              ( cd "$TMPDIR" && zip -q out.zip "codepic${{ matrix.suffix }}.exe" )
+              cp "$TMPDIR/out.zip" "artifacts/codepic-windows-amd64${{ matrix.suffix }}.zip"
+              rm -rf "$TMPDIR"
+            fi
+            cp "codepic-cli-windows-amd64${{ matrix.suffix }}.exe" "artifacts/codepic-cli-windows-amd64${{ matrix.suffix }}.exe"
           fi
+
           echo "=== artifacts ==="
           ls -lah artifacts/
 
@@ -195,6 +232,36 @@ jobs:
             fi
           done
           echo "✓ All release notes present"
+
+      - name: Verify expected artifacts are present
+        run: |
+          set -euo pipefail
+          MISSING=0
+          for f in \
+            codepic-linux-amd64.tar.xz \
+            codepic-linux-amd64.deb \
+            codepic-linux-amd64.rpm \
+            codepic-cli-linux-amd64 \
+            codepic-linux-amd64-cjk.tar.xz \
+            codepic-linux-amd64-cjk.deb \
+            codepic-linux-amd64-cjk.rpm \
+            codepic-cli-linux-amd64-cjk \
+            codepic-windows-amd64.zip \
+            codepic-cli-windows-amd64.exe \
+            codepic-windows-amd64-cjk.zip \
+            codepic-cli-windows-amd64-cjk.exe; do
+            if [ ! -f "artifacts/$f" ]; then
+              echo "❌ Missing artifact: $f"
+              MISSING=1
+            else
+              echo "✓ $f"
+            fi
+          done
+          if [ "$MISSING" = "1" ]; then
+            echo "Some artifacts are missing — aborting release."
+            exit 1
+          fi
+          echo "✓ All 12 artifacts present"
 
       - name: Build multilingual release body
         run: |

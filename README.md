@@ -347,7 +347,3 @@ This project is distributed under the **MIT** license. See [LICENSE](LICENSE).
 ---
 
 Have an idea or found a bug? Open an [Issue](https://github.com/rurewa/codepic-app/issues) or send a Pull Request.
-
----
-
-Have an idea or found a bug? Open an [Issue](https://github.com/rurewa/codepic-app/issues) or send a Pull Request.

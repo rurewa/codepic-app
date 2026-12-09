@@ -347,7 +347,3 @@ python3 tools/genicon.py
 ---
 
 有想法或发现了 bug？请提交 [Issue](https://github.com/rurewa/codepic-app/issues) 或发送 Pull Request。
-
----
-
-有想法或发现了 bug？请提交 [Issue](https://github.com/rurewa/codepic-app/issues) 或发送 Pull Request。

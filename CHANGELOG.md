@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Window size
+
+CodePic remembers the window size across restarts. Window position is not saved
+because Fyne's public API does not expose it, and on Wayland the position is
+fully controlled by the compositor.
+
+If the window opens too small (e.g., after changing monitors), use `--reset-window`:
+```bash
+codepic --reset-window
+```
+
 ### Planned
 - `.desktop` file in `.deb`/`.rpm` packages (desktop menu integration)
 - AppImage in the CI release pipeline

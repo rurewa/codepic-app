@@ -31,4 +31,4 @@ fyne-cross/
 
 # Локальные артефакты
 #*.png
-#!docs/*.pngrelease-body.md
+#!docs/*.release-body.md

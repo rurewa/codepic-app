@@ -9,21 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-XX
+
+### Added
+- Saving window size across restarts.
+- `--reset-window` flag to reset the window size to defaults (1400×900).
+
 ### Fixed
-- Text disappearing in light themes (GitHub Light, Solarized Light, etc.):
-  foreground color is now read from the `Text` entry when `Background.Colour`
-  is unset, with a luminance-based fallback as a safety net.
+- Text disappearing in light themes (GitHub Light, Solarized Light, Gruvbox Light,
+  Friendly, Visual Studio, Xcode, Tango, Emacs). The foreground color is now read
+  from the `Text` entry when `Background.Colour` is unset, with a luminance-based
+  fallback (black on light background, off-white on dark) as a safety net.
 
-### Window size
-
-CodePic remembers the window size across restarts. Window position is not saved
-because Fyne's public API does not expose it, and on Wayland the position is
-fully controlled by the compositor.
-
-If the window opens too small (e.g., after changing monitors), use `--reset-window`:
-```bash
-codepic --reset-window
-```
+### Known limitations
+- Window position is not saved — Fyne's public API does not expose it
+  (`desktop.Window` has no `Position()`), and on Wayland the compositor
+  controls window position.
 
 ### Planned
 - `.desktop` file in `.deb`/`.rpm` packages (desktop menu integration)
@@ -88,6 +89,7 @@ Tag `v1.1.0` was created during CI troubleshooting but was never published as a 
 - Wayland requires `wl-clipboard` for clipboard operations.
 - Windows binaries are not signed (SmartScreen warning on first launch).
 
-[Unreleased]: https://github.com/rurewa/codepic-app/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/rurewa/codepic-app/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/rurewa/codepic-app/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/rurewa/codepic-app/compare/v1.0.0...v1.2.0
 [1.0.0]: https://github.com/rurewa/codepic-app/releases/tag/v1.0.0

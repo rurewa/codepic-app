@@ -140,7 +140,7 @@ jobs:
           echo "=== artifacts после nfpm ==="
           ls -lah artifacts/
 
-      - name: Collect artifacts
+            - name: Collect artifacts
         run: |
           set -euo pipefail
           mkdir -p artifacts
@@ -156,17 +156,20 @@ jobs:
             cp "$ARCHIVE" "artifacts/codepic-linux-amd64${{ matrix.suffix }}.tar.xz"
             cp "codepic-cli-linux-amd64${{ matrix.suffix }}" "artifacts/codepic-cli-linux-amd64${{ matrix.suffix }}"
           else
-            # fyne-cross versions differ: some produce .zip, some .exe directly.
+            echo "=== Contents of fyne-cross/dist/windows-amd64 ==="
+            ls -lah fyne-cross/dist/windows-amd64/ || true
+
+            EXPECTED_CJK=0
+            [ "${{ matrix.suffix }}" = "-cjk" ] && EXPECTED_CJK=1
+
             ZIP=$(find fyne-cross/dist/windows-amd64 -maxdepth 1 -name '*.zip' | head -n1)
             if [ -n "$ZIP" ]; then
               echo "Found .zip: $ZIP"
-              # Sanity check: standard build must NOT get a CJK archive, and vice versa.
-              EXPECTED_CJK=0
-              [ "${{ matrix.suffix }}" = "-cjk" ] && EXPECTED_CJK=1
+              ACTUAL_CJK=0
               case "$ZIP" in
-                *-cjk-*) ACTUAL_CJK=1 ;;
-                *)       ACTUAL_CJK=0 ;;
+                *-cjk*) ACTUAL_CJK=1 ;;
               esac
+              echo "expected CJK=$EXPECTED_CJK, detected CJK=$ACTUAL_CJK (file: $ZIP)"
               if [ "$EXPECTED_CJK" != "$ACTUAL_CJK" ]; then
                 echo "❌ Mismatch: expected CJK=$EXPECTED_CJK, got archive $ZIP"
                 exit 1
@@ -176,10 +179,18 @@ jobs:
               EXE=$(find fyne-cross/dist/windows-amd64 -maxdepth 1 -name '*.exe' | head -n1)
               if [ -z "$EXE" ]; then
                 echo "❌ Neither .zip nor .exe found in fyne-cross/dist/windows-amd64/"
-                ls -lah fyne-cross/dist/windows-amd64/ || true
                 exit 1
               fi
-              echo "No .zip from fyne-cross, packaging $EXE into .zip manually"
+              ACTUAL_CJK=0
+              case "$EXE" in
+                *-cjk*) ACTUAL_CJK=1 ;;
+              esac
+              echo "No .zip, found .exe: $EXE (expected CJK=$EXPECTED_CJK, detected CJK=$ACTUAL_CJK)"
+              if [ "$EXPECTED_CJK" != "$ACTUAL_CJK" ]; then
+                echo "❌ Mismatch: expected CJK=$EXPECTED_CJK, got exe $EXE"
+                exit 1
+              fi
+              echo "Packaging $EXE into .zip manually"
               TMPDIR=$(mktemp -d)
               cp "$EXE" "$TMPDIR/codepic${{ matrix.suffix }}.exe"
               ( cd "$TMPDIR" && zip -q out.zip "codepic${{ matrix.suffix }}.exe" )

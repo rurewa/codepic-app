@@ -140,7 +140,7 @@ jobs:
           echo "=== artifacts после nfpm ==="
           ls -lah artifacts/
 
-            - name: Collect artifacts
+      - name: Collect artifacts
         run: |
           set -euo pipefail
           mkdir -p artifacts

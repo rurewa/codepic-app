@@ -165,9 +165,12 @@ jobs:
   release:
     name: Publish Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')   # ← только для тегов
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -177,12 +180,33 @@ jobs:
       - name: List all files
         run: ls -R artifacts
 
+      - name: Check release notes exist
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ ! -d "docs/release-notes/${TAG}" ]; then
+            echo "❌ Release notes not found: docs/release-notes/${TAG}/"
+            echo "Create en.md, ru.md, zh.md before tagging."
+            exit 1
+          fi
+          for lang in en ru zh; do
+            if [ ! -s "docs/release-notes/${TAG}/${lang}.md" ]; then
+              echo "❌ Missing or empty: docs/release-notes/${TAG}/${lang}.md"
+              exit 1
+            fi
+          done
+          echo "✓ All release notes present"
+
+      - name: Build multilingual release body
+        run: |
+          chmod +x tools/build-release-body.sh
+          ./tools/build-release-body.sh "${GITHUB_REF_NAME}"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release-body.md
           files: artifacts/*
           draft: false
           prerelease: false
-          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

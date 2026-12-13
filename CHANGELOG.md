@@ -10,13 +10,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Planned
-- `.desktop` file in `.deb`/`.rpm` packages (desktop menu integration)
 - AppImage in the CI release pipeline
 - `--remove-preset` flag in CLI
 - Color picker for background and gradient
 - Ligatures support (`!=` → `≠`, `->` → `→`)
 - Syntax highlighting in the editor (`TextGrid` preview)
 - Black-and-white emoji fallback via Noto Emoji
+
+## [1.4.0] - 2026-12-13
+
+### Added
+- `.desktop` files in `.deb`/`.rpm` packages — CodePic now appears in the
+  desktop application menu (KDE, GNOME, Xfce, etc.) after installation.
+- Separate menu entries for Standard and CJK editions — **CodePic** and
+  **CodePic (CJK)** — both can be installed side by side.
+- Application icons installed at 8 sizes (16, 22, 24, 32, 48, 64, 128, 256)
+  in the freedesktop `hicolor` theme, for crisp rendering in menus, docks,
+  and window switchers.
+- CI validates `.desktop` files with `desktop-file-validate` and verifies
+  all 8 icon sizes exist before packaging.
+
+### Changed
+- **Linux distribution format:** `codepic-linux-amd64.tar.xz` and
+  `codepic-linux-amd64-cjk.tar.xz` replaced with plain binaries
+  `codepic-linux-amd64` and `codepic-linux-amd64-cjk`. No extraction
+  needed — `chmod +x && ./codepic-linux-amd64`.
+  This is a **breaking change for automated downloads** — update scripts
+  that reference `.tar.xz`. The `.deb` and `.rpm` packages are unchanged.
 
 ## [1.3.1] - 2026-12-09
 
@@ -108,7 +128,8 @@ Tag `v1.1.0` was created during CI troubleshooting but was never published as a 
 - Wayland requires `wl-clipboard` for clipboard operations.
 - Windows binaries are not signed (SmartScreen warning on first launch).
 
-[Unreleased]: https://github.com/rurewa/codepic-app/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/rurewa/codepic-app/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/rurewa/codepic-app/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/rurewa/codepic-app/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/rurewa/codepic-app/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/rurewa/codepic-app/compare/v1.0.0...v1.2.0

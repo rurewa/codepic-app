@@ -127,7 +127,6 @@ jobs:
           done
           echo "✓ All 8 hicolor icon sizes present"
 
-          # Опционально: валидация .desktop, если утилита есть
           if command -v desktop-file-validate >/dev/null 2>&1; then
             desktop-file-validate "$DESKTOP_SRC" || {
               echo "❌ desktop-file-validate failed for $DESKTOP_SRC"
@@ -198,7 +197,20 @@ jobs:
               exit 1
             fi
             echo "Found archive: $ARCHIVE"
-            cp "$ARCHIVE" "artifacts/codepic-linux-amd64${{ matrix.suffix }}.tar.xz"
+
+            # Извлекаем бинарник из архива — вместо публикации .tar.xz
+            mkdir -p extracted-bin
+            tar -xf "$ARCHIVE" -C extracted-bin
+            BIN_PATH=$(find extracted-bin -type f \( -name 'codepic' -o -name 'codepic-cjk' \) | head -n1)
+            if [ -z "$BIN_PATH" ]; then
+              echo "❌ No binary found inside $ARCHIVE"
+              ls -R extracted-bin/
+              exit 1
+            fi
+            echo "Found binary: $BIN_PATH"
+
+            cp "$BIN_PATH" "artifacts/codepic-linux-amd64${{ matrix.suffix }}"
+            chmod +x "artifacts/codepic-linux-amd64${{ matrix.suffix }}"
             cp "codepic-cli-linux-amd64${{ matrix.suffix }}" "artifacts/codepic-cli-linux-amd64${{ matrix.suffix }}"
           else
             echo "=== Contents of fyne-cross/dist/windows-amd64 ==="
@@ -294,11 +306,11 @@ jobs:
           set -euo pipefail
           MISSING=0
           for f in \
-            codepic-linux-amd64.tar.xz \
+            codepic-linux-amd64 \
             codepic-linux-amd64.deb \
             codepic-linux-amd64.rpm \
             codepic-cli-linux-amd64 \
-            codepic-linux-amd64-cjk.tar.xz \
+            codepic-linux-amd64-cjk \
             codepic-linux-amd64-cjk.deb \
             codepic-linux-amd64-cjk.rpm \
             codepic-cli-linux-amd64-cjk \

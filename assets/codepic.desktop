@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=CodePic
+GenericName=Code Screenshotter
+Comment=Turn code into a beautiful image, 100% local
+Exec=codepic
+Icon=codepic
+Terminal=false
+Categories=Development;Graphics;Utility;
+Keywords=code;screenshot;image;clipboard;messenger;developer;
+StartupNotify=true
+StartupWMClass=io.github.rurewa.codepic

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=CodePic (CJK)
+GenericName=Code Screenshotter (CJK)
+Comment=Turn code into a beautiful image, 100% local. With CJK support.
+Exec=codepic-cjk
+Icon=codepic-cjk
+Terminal=false
+Categories=Development;Graphics;Utility;
+Keywords=code;screenshot;image;clipboard;messenger;developer;cjk;
+StartupNotify=true
+StartupWMClass=io.github.rurewa.codepic

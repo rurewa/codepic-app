@@ -110,6 +110,35 @@ jobs:
           fi
           echo "Версия пакета: $VERSION"
 
+          # --- Проверка входных файлов для упаковки ---
+          DESKTOP_SRC="assets/codepic${{ matrix.suffix }}.desktop"
+          if [ ! -f "$DESKTOP_SRC" ]; then
+            echo "❌ Desktop entry not found: $DESKTOP_SRC"
+            exit 1
+          fi
+          echo "✓ Desktop entry: $DESKTOP_SRC"
+
+          for size in 16 22 24 32 48 64 128 256; do
+            ICON="assets/icons/hicolor/${size}x${size}.png"
+            if [ ! -f "$ICON" ]; then
+              echo "❌ Icon not found: $ICON"
+              exit 1
+            fi
+          done
+          echo "✓ All 8 hicolor icon sizes present"
+
+          # Опционально: валидация .desktop, если утилита есть
+          if command -v desktop-file-validate >/dev/null 2>&1; then
+            desktop-file-validate "$DESKTOP_SRC" || {
+              echo "❌ desktop-file-validate failed for $DESKTOP_SRC"
+              exit 1
+            }
+            echo "✓ desktop-file-validate passed"
+          else
+            echo "ℹ desktop-file-validate not available, skipping"
+          fi
+
+          # --- nfpm.yaml ---
           cat > nfpm.yaml <<EOF
           name: "codepic${{ matrix.suffix }}"
           arch: "amd64"
@@ -125,8 +154,24 @@ jobs:
           contents:
             - src: package-root/usr/bin/codepic${{ matrix.suffix }}
               dst: /usr/bin/codepic${{ matrix.suffix }}
-            - src: assets/icons/icon.png
+            - src: assets/icons/hicolor/16x16.png
+              dst: /usr/share/icons/hicolor/16x16/apps/codepic${{ matrix.suffix }}.png
+            - src: assets/icons/hicolor/22x22.png
+              dst: /usr/share/icons/hicolor/22x22/apps/codepic${{ matrix.suffix }}.png
+            - src: assets/icons/hicolor/24x24.png
+              dst: /usr/share/icons/hicolor/24x24/apps/codepic${{ matrix.suffix }}.png
+            - src: assets/icons/hicolor/32x32.png
+              dst: /usr/share/icons/hicolor/32x32/apps/codepic${{ matrix.suffix }}.png
+            - src: assets/icons/hicolor/48x48.png
+              dst: /usr/share/icons/hicolor/48x48/apps/codepic${{ matrix.suffix }}.png
+            - src: assets/icons/hicolor/64x64.png
+              dst: /usr/share/icons/hicolor/64x64/apps/codepic${{ matrix.suffix }}.png
+            - src: assets/icons/hicolor/128x128.png
+              dst: /usr/share/icons/hicolor/128x128/apps/codepic${{ matrix.suffix }}.png
+            - src: assets/icons/hicolor/256x256.png
               dst: /usr/share/icons/hicolor/256x256/apps/codepic${{ matrix.suffix }}.png
+            - src: $DESKTOP_SRC
+              dst: /usr/share/applications/codepic${{ matrix.suffix }}.desktop
           EOF
 
           nfpm package --packager deb --target artifacts/ -f nfpm.yaml

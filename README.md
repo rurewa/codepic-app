@@ -300,6 +300,14 @@ python3 tools/genicon.py
 # → assets/icons/icon.png, icon.ico, hicolor/*.png
 ```
 
+## ✅ Tested on
+
+- **ALT Linux 11** (KDE Plasma, Wayland): `.rpm` install, desktop menu entry, both Standard and CJK editions.
+- **Linux (static musl)**: plain binary runs on any distribution without glibc.
+- **Windows 10/11**: `.zip` extract and run (SmartScreen warning expected on first launch).
+
+> Found an issue on your distribution? [Open an issue](https://github.com/rurewa/codepic-app/issues) — reports from real systems are the most valuable.
+
 ## 📄 License
 
 This project is distributed under the **MIT** license. See [LICENSE](LICENSE).

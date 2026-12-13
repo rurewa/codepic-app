@@ -300,6 +300,14 @@ python3 tools/genicon.py
 # → assets/icons/icon.png, icon.ico, hicolor/*.png
 ```
 
+## ✅ 已测试平台
+
+- **ALT Linux 11**（KDE Plasma、Wayland）：`.rpm` 安装、桌面菜单项、Standard 和 CJK 两个版本。
+- **Linux（静态 musl）**：普通二进制文件可在任何发行版上运行，无需 glibc。
+- **Windows 10/11**：解压 `.zip` 并运行（首次启动时会出现 SmartScreen 警告）。
+
+> 在您的发行版上发现问题？[提交 Issue](https://github.com/rurewa/codepic-app/issues) —— 来自真实系统的报告最有价值。
+
 ## 📄 许可证
 
 本项目采用 **MIT** 许可证发布。详见 [LICENSE](LICENSE)。

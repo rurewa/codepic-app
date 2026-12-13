@@ -19,7 +19,7 @@
   100% 本地运行 · 无遥测 · 无网络请求
 </p>
 
-> **v1.2.0 更新内容：** 编辑器/预览标签页、CJK 版本、三种界面语言。[了解更多 →](https://github.com/rurewa/codepic-app/releases/tag/v1.2.0)
+> **v1.4.0 更新内容：** 桌面菜单集成、普通 Linux 二进制文件。[了解更多 →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.0)
 
 ---
 

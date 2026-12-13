@@ -19,7 +19,7 @@
   100% local · no telemetry · no network calls
 </p>
 
-> **What's new in v1.2.0:** Editor/Preview tabs, CJK edition, three UI languages. [Read more →](https://github.com/rurewa/codepic-app/releases/tag/v1.2.0)
+> **What's new in v1.4.0:** desktop menu integration, plain Linux binary. [Read more →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.0)
 
 ---
 

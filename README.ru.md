@@ -19,7 +19,7 @@
   100% local · никакой телеметрии · никаких сетевых запросов
 </p>
 
-> **Что нового в v1.2.0:** вкладки Editor/Preview, CJK-редакция, три языка интерфейса. [Подробнее →](https://github.com/rurewa/codepic-app/releases/tag/v1.2.0)
+> **Что нового в v1.4.0:** интеграция с меню приложений, обычный Linux-бинарник. [Подробнее →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.0)
 
 ---
 

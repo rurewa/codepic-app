@@ -40,6 +40,7 @@
 ## ✨ 功能特性
 
 - 🔒 **100% 本地运行** —— 代码不会离开您的电脑，零网络请求。
+- 🖥 **桌面菜单集成** —— 安装 `.deb`/`.rpm` 后，CodePic 会出现在应用程序菜单中（KDE、GNOME、Xfce）。Standard 和 CJK 版本拥有独立菜单项。
 - 📑 **编辑器 / 预览标签页** —— 为代码和图片提供更多空间，尤其适合笔记本电脑。切换方式：`Ctrl+Tab` 或 `Alt+1` / `Alt+2`。
 - 🌍 **三种界面语言** —— English、Русский、简体中文。根据系统自动检测，可实时切换，选择会被保存。
 - 🎨 **15+ 种语法高亮主题** —— Dracula、Monokai、Nord、Solarized、GitHub 等（基于 Chroma）。
@@ -71,7 +72,7 @@
 
 **Standard** —— 适用于大多数用户。**CJK** —— 如果您的项目中有中文、日文或韩文注释。
 
-两个版本可以并行安装 —— 包名和二进制文件名不同（`codepic` / `codepic-cjk`）。
+两个版本可以并行安装 —— 包名和二进制文件名不同（`codepic` / `codepic-cjk`）。安装 `.deb`/`.rpm` 后，各自作为独立菜单项出现在桌面应用程序菜单中。
 
 ## 📦 安装
 
@@ -102,14 +103,12 @@ sudo dnf install ./codepic-linux-amd64-cjk.rpm
 
 ```bash
 # Standard
-tar -xf codepic-linux-amd64.tar.xz
-chmod +x codepic
-./codepic
+chmod +x codepic-linux-amd64
+./codepic-linux-amd64
 
 # CJK
-tar -xf codepic-linux-amd64-cjk.tar.xz
-chmod +x codepic-cjk
-./codepic-cjk
+chmod +x codepic-linux-amd64-cjk
+./codepic-linux-amd64-cjk
 ```
 
 > **Wayland**：复制到剪贴板需要 `wl-clipboard`。
@@ -328,9 +327,9 @@ python3 tools/genicon.py
 - [x] v1.3.0 —— 保存窗口大小、浅色主题修复
 - [x] 多语言发布说明（`docs/release-notes/<tag>/{en,ru,zh}.md`）
 - [x] v1.3.1 —— 修复发布流程中缺失的 Windows GUI 归档
+- [x] v1.4.0 —— `.deb`/`.rpm` 中的 `.desktop` 文件，桌面菜单集成，plain Linux binary
 
 ### 计划中
-- [ ] `.deb`/`.rpm` 中的 `.desktop` 文件 —— 桌面菜单集成 *（快速）*
 - [ ] AppImage *（基础设施已就绪）*
 - [ ] CLI 中的 `--remove-preset` *（快速）*
 - [ ] 背景和渐变的颜色选择器 *（中等）*

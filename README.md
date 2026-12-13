@@ -40,6 +40,7 @@
 ## ✨ Features
 
 - 🔒 **100% local** — your code never leaves your computer; zero network requests.
+- 🖥 **Desktop menu integration** — after installing `.deb`/`.rpm`, CodePic appears in your application menu (KDE, GNOME, Xfce). Standard and CJK editions get separate entries.
 - 📑 **Editor / Preview tabs** — more room for code and the image, especially on laptops. Switch with `Ctrl+Tab` or `Alt+1` / `Alt+2`.
 - 🌍 **Three UI languages** — English, Русский, 简体中文. Auto-detected from the system, switchable on the fly, choice is saved.
 - 🎨 **15+ syntax themes** — Dracula, Monokai, Nord, Solarized, GitHub, and more (powered by Chroma).
@@ -71,7 +72,7 @@
 
 **Standard** — for most users. **CJK** — if your projects have comments in Chinese, Japanese, or Korean.
 
-Both editions can be installed side by side — different package and binary names (`codepic` / `codepic-cjk`).
+Both editions can be installed side by side — different package and binary names (`codepic` / `codepic-cjk`). After installing the `.deb`/`.rpm` package, each appears as a separate entry in your desktop application menu.
 
 ## 📦 Installation
 
@@ -102,14 +103,12 @@ sudo dnf install ./codepic-linux-amd64-cjk.rpm
 
 ```bash
 # Standard
-tar -xf codepic-linux-amd64.tar.xz
-chmod +x codepic
-./codepic
+chmod +x codepic-linux-amd64
+./codepic-linux-amd64
 
 # CJK
-tar -xf codepic-linux-amd64-cjk.tar.xz
-chmod +x codepic-cjk
-./codepic-cjk
+chmod +x codepic-linux-amd64-cjk
+./codepic-linux-amd64-cjk
 ```
 
 > **Wayland**: copying to the clipboard requires `wl-clipboard`.
@@ -328,9 +327,9 @@ This project is distributed under the **MIT** license. See [LICENSE](LICENSE).
 - [x] v1.3.0 — saving window size, light theme fix
 - [x] Multilingual release notes (`docs/release-notes/<tag>/{en,ru,zh}.md`)
 - [x] v1.3.1 — fix missing Windows GUI archive in the release pipeline
+- [x] v1.4.0 — `.desktop` files in `.deb`/`.rpm`, desktop menu integration, plain Linux binary
 
 ### Planned
-- [ ] `.desktop` file in `.deb`/`.rpm` — desktop menu integration *(quick)*
 - [ ] AppImage *(infrastructure ready)*
 - [ ] `--remove-preset` in CLI *(quick)*
 - [ ] Color picker for background and gradient *(medium)*

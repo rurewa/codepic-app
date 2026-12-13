@@ -4,9 +4,12 @@
 Создаёт в assets/icons/:
   icon.png            — 1024x1024, прозрачный фон (источник для fyne-cross)
   icon.ico            — многоразмерный 16..256 (для Windows)
-  hicolor/<N>x<N>.png — набор PNG для freedesktop (Linux)
+  hicolor/<N>x<N>.png — набор PNG для freedesktop (Linux .deb/.rpm)
 
 Требуется Pillow:  pip install Pillow
+
+Запуск (из корня проекта, там где go.mod):
+    python3 tools/genicon.py
 """
 
 from PIL import Image, ImageDraw
@@ -15,8 +18,9 @@ import os
 # Основной размер (рекомендация Fyne: 1024x1024)
 BASE = 1024
 
-# Куда писать результат
+# Куда писать результат — относительно корня проекта
 OUT = "assets/icons"
+HICOLOR = os.path.join(OUT, "hicolor")
 
 # --- Геометрия (координаты 1024x1024) ---
 CARD_X, CARD_Y = 130, 130
@@ -43,6 +47,12 @@ DOT_GREEN    = (39, 201, 63, 255)     # #27c93f
 CODE_PURPLE  = (189, 147, 249, 255)   # #bd93f9
 CODE_GREEN   = (80, 250, 123, 255)    # #50fa7b
 CODE_YELLOW  = (241, 250, 140, 255)   # #f1fa8c
+
+# Размеры для freedesktop hicolor theme (Linux desktop menu)
+HICOLOR_SIZES = [16, 22, 24, 32, 48, 64, 128, 256]
+
+# Размеры для многоразмерного Windows .ico
+ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
 
 
 def draw_icon(size: int) -> Image.Image:
@@ -83,28 +93,29 @@ def draw_icon(size: int) -> Image.Image:
 
 def main():
     # Создаём дерево assets/icons/hicolor
-    hicolor = os.path.join(OUT, "hicolor")
-    os.makedirs(hicolor, exist_ok=True)
+    os.makedirs(HICOLOR, exist_ok=True)
 
     # 1. Основной PNG — источник для fyne-cross
-    draw_icon(BASE).save(os.path.join(OUT, "icon.png"))
-    print(f"✓ {OUT}/icon.png ({BASE}x{BASE})")
+    icon_png = os.path.join(OUT, "icon.png")
+    draw_icon(BASE).save(icon_png)
+    print(f"✓ {icon_png} ({BASE}x{BASE})")
 
     # 2. Многоразмерный ICO для Windows
-    ico_sizes = [16, 24, 32, 48, 64, 128, 256]
-    images = [draw_icon(s) for s in ico_sizes]
+    icon_ico = os.path.join(OUT, "icon.ico")
+    images = [draw_icon(s) for s in ICO_SIZES]
     images[0].save(
-        os.path.join(OUT, "icon.ico"),
+        icon_ico,
         format="ICO",
-        sizes=[(s, s) for s in ico_sizes],
+        sizes=[(s, s) for s in ICO_SIZES],
         append_images=images[1:],
     )
-    print(f"✓ {OUT}/icon.ico ({', '.join(map(str, ico_sizes))})")
+    print(f"✓ {icon_ico} ({', '.join(map(str, ICO_SIZES))})")
 
-    # 3. Набор PNG для freedesktop
-    for s in [16, 22, 24, 32, 48, 64, 128, 256]:
-        draw_icon(s).save(os.path.join(hicolor, f"{s}x{s}.png"))
-    print(f"✓ {OUT}/hicolor/ (freedesktop sizes)")
+    # 3. Набор PNG для freedesktop (Linux desktop menu)
+    for s in HICOLOR_SIZES:
+        path = os.path.join(HICOLOR, f"{s}x{s}.png")
+        draw_icon(s).save(path)
+    print(f"✓ {HICOLOR}/ ({', '.join(map(str, HICOLOR_SIZES))})")
 
 
 if __name__ == "__main__":

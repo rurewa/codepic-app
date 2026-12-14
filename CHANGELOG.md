@@ -17,6 +17,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Syntax highlighting in the editor (`TextGrid` preview)
 - Black-and-white emoji fallback via Noto Emoji
 
+## [1.4.1] - 2026-12-14
+
+### Fixed
+- Linux binaries and packages were dynamically linked against glibc 2.34,
+  failing on distributions with older glibc — most notably **ALT Linux 10**
+  (glibc 2.32) with:
+/lib64/libc.so.6: version `GLIBC_2.34' not found (required by codepic)
+
+Linux builds are now compiled against **musl** and are fully **static**,
+with no dependency on the system's glibc. This affects:
+- `codepic-linux-amd64` (plain binary)
+- `codepic-linux-amd64-cjk` (plain binary)
+- `codepic-linux-amd64.deb` / `.rpm`
+- `codepic-linux-amd64-cjk.deb` / `.rpm`
+
+### Changed
+- Linux GUI is now built in a `golang:alpine` container with
+`CGO_ENABLED=1` and `-linkmode external -extldflags=-static`.
+- CI pipeline now fails early if the resulting Linux binary is not
+statically linked (`file` + `grep "statically linked"`), preventing
+this regression from slipping through again.
+- Windows builds are unchanged — mingw output does not depend on glibc.
+
 ## [1.4.0] - 2026-12-13
 
 ### Added
@@ -128,7 +151,8 @@ Tag `v1.1.0` was created during CI troubleshooting but was never published as a 
 - Wayland requires `wl-clipboard` for clipboard operations.
 - Windows binaries are not signed (SmartScreen warning on first launch).
 
-[Unreleased]: https://github.com/rurewa/codepic-app/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/rurewa/codepic-app/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/rurewa/codepic-app/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/rurewa/codepic-app/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/rurewa/codepic-app/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/rurewa/codepic-app/compare/v1.2.0...v1.3.0

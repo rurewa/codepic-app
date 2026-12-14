@@ -43,16 +43,70 @@ jobs:
           cache: true
 
       - name: Install fyne-cross
+        if: matrix.target == 'windows'
         run: go install github.com/fyne-io/fyne-cross@latest
 
-      - name: Build GUI with fyne-cross
+      # --- Linux GUI: статическая сборка в Alpine (musl) ---
+      - name: Build Linux GUI (static musl)
+        if: matrix.target == 'linux'
+        env:
+          TAGS: ${{ matrix.tags }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          docker run --rm \
+            -v "$PWD":/app \
+            -w /app \
+            -e HOME=/tmp \
+            -e TAGS="$TAGS" \
+            -e SUFFIX="$SUFFIX" \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            golang:alpine sh -c '
+              set -e
+              apk add --no-cache \
+                gcc musl-dev pkgconf \
+                libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev \
+                libxi-dev libxxf86vm-dev mesa-dev glfw-dev
+
+              TAGS_OPT=""
+              if [ -n "$TAGS" ]; then
+                TAGS_OPT="-tags=$TAGS"
+              fi
+
+              echo "TAGS_OPT=$TAGS_OPT"
+              CGO_ENABLED=1 go build $TAGS_OPT \
+                -ldflags="-s -w -linkmode external -extldflags=-static" \
+                -o "codepic-linux-amd64${SUFFIX}" ./cmd/codepic
+
+              chown "$HOST_UID:$HOST_GID" "codepic-linux-amd64${SUFFIX}"
+            '
+
+      - name: Verify Linux binary is static
+        if: matrix.target == 'linux'
+        run: |
+          BIN="codepic-linux-amd64${{ matrix.suffix }}"
+          if [ ! -f "$BIN" ]; then
+            echo "❌ Binary not found: $BIN"
+            exit 1
+          fi
+          file "$BIN"
+          if ! file "$BIN" | grep -qE "statically linked"; then
+            echo "❌ Binary is NOT statically linked"
+            ldd "$BIN" || true
+            exit 1
+          fi
+          echo "✓ Static binary confirmed"
+
+      # --- Windows GUI: fyne-cross (mingw, без glibc) ---
+      - name: Build Windows GUI with fyne-cross
+        if: matrix.target == 'windows'
         run: |
           TAGS_FLAG=""
           if [ -n "${{ matrix.tags }}" ]; then
             TAGS_FLAG="-tags=${{ matrix.tags }}"
           fi
           echo "TAGS_FLAG=$TAGS_FLAG"
-          fyne-cross ${{ matrix.target }} \
+          fyne-cross windows \
             -arch=amd64 \
             -icon assets/icons/icon.png \
             -app-id io.github.rurewa.codepic \
@@ -62,11 +116,13 @@ jobs:
             -ldflags=-w \
             ./cmd/codepic
 
-      - name: Debug - list fyne-cross output
+      - name: Debug - list fyne-cross output (Windows)
+        if: matrix.target == 'windows'
         run: |
-          echo "=== fyne-cross/dist/${{ matrix.target }}-amd64 ==="
-          ls -lah fyne-cross/dist/${{ matrix.target }}-amd64/ || true
+          echo "=== fyne-cross/dist/windows-amd64 ==="
+          ls -lah fyne-cross/dist/windows-amd64/ || true
 
+      # --- CLI: всегда без CGO, статический ---
       - name: Build CLI
         run: |
           if [ "${{ matrix.target }}" = "linux" ]; then
@@ -81,36 +137,20 @@ jobs:
         if: matrix.target == 'linux'
         run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
 
+      # --- .deb и .rpm: упаковка статического бинарника напрямую ---
       - name: Build .deb and .rpm
         if: matrix.target == 'linux'
         run: |
-          mkdir -p extracted
-          ARCHIVE=$(find fyne-cross/dist/linux-amd64 -maxdepth 1 -name '*.tar.xz' | head -n1)
-          if [ -z "$ARCHIVE" ]; then
-            echo "❌ Не найден .tar.xz"
-            ls -R fyne-cross/dist/linux-amd64/
+          set -euo pipefail
+
+          BIN="codepic-linux-amd64${{ matrix.suffix }}"
+          if [ ! -f "$BIN" ]; then
+            echo "❌ Binary not found: $BIN"
+            ls -lah ./
             exit 1
           fi
-          tar -xf "$ARCHIVE" -C extracted
+          chmod +x "$BIN"
 
-          BIN_PATH=$(find extracted -type f \( -name 'codepic' -o -name 'codepic-cjk' \) | head -n1)
-          if [ -z "$BIN_PATH" ]; then
-            echo "❌ Не найден бинарник в архиве"
-            ls -R extracted/
-            exit 1
-          fi
-
-          mkdir -p package-root/usr/bin artifacts
-          cp "$BIN_PATH" package-root/usr/bin/codepic${{ matrix.suffix }}
-          chmod +x package-root/usr/bin/codepic${{ matrix.suffix }}
-
-          VERSION="${GITHUB_REF_NAME#v}"
-          if ! [[ "$VERSION" =~ ^[0-9] ]]; then
-            VERSION="0.0.0-dev"
-          fi
-          echo "Версия пакета: $VERSION"
-
-          # --- Проверка входных файлов для упаковки ---
           DESKTOP_SRC="assets/codepic${{ matrix.suffix }}.desktop"
           if [ ! -f "$DESKTOP_SRC" ]; then
             echo "❌ Desktop entry not found: $DESKTOP_SRC"
@@ -137,7 +177,14 @@ jobs:
             echo "ℹ desktop-file-validate not available, skipping"
           fi
 
-          # --- nfpm.yaml ---
+          mkdir -p artifacts
+
+          VERSION="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VERSION" =~ ^[0-9] ]]; then
+            VERSION="0.0.0-dev"
+          fi
+          echo "Версия пакета: $VERSION"
+
           cat > nfpm.yaml <<EOF
           name: "codepic${{ matrix.suffix }}"
           arch: "amd64"
@@ -151,7 +198,7 @@ jobs:
           homepage: "https://github.com/rurewa/codepic-app"
           license: "MIT"
           contents:
-            - src: package-root/usr/bin/codepic${{ matrix.suffix }}
+            - src: $BIN
               dst: /usr/bin/codepic${{ matrix.suffix }}
             - src: assets/icons/hicolor/16x16.png
               dst: /usr/share/icons/hicolor/16x16/apps/codepic${{ matrix.suffix }}.png
@@ -184,32 +231,20 @@ jobs:
           echo "=== artifacts после nfpm ==="
           ls -lah artifacts/
 
+      # --- Сбор артефактов ---
       - name: Collect artifacts
         run: |
           set -euo pipefail
           mkdir -p artifacts
 
           if [ "${{ matrix.target }}" = "linux" ]; then
-            ARCHIVE=$(find fyne-cross/dist/linux-amd64 -maxdepth 1 -name '*.tar.xz' | head -n1)
-            if [ -z "$ARCHIVE" ]; then
-              echo "❌ No .tar.xz found in fyne-cross/dist/linux-amd64/"
-              ls -lah fyne-cross/dist/linux-amd64/ || true
+            BIN="codepic-linux-amd64${{ matrix.suffix }}"
+            if [ ! -f "$BIN" ]; then
+              echo "❌ Binary not found: $BIN"
+              ls -lah ./
               exit 1
             fi
-            echo "Found archive: $ARCHIVE"
-
-            # Извлекаем бинарник из архива — вместо публикации .tar.xz
-            mkdir -p extracted-bin
-            tar -xf "$ARCHIVE" -C extracted-bin
-            BIN_PATH=$(find extracted-bin -type f \( -name 'codepic' -o -name 'codepic-cjk' \) | head -n1)
-            if [ -z "$BIN_PATH" ]; then
-              echo "❌ No binary found inside $ARCHIVE"
-              ls -R extracted-bin/
-              exit 1
-            fi
-            echo "Found binary: $BIN_PATH"
-
-            cp "$BIN_PATH" "artifacts/codepic-linux-amd64${{ matrix.suffix }}"
+            cp "$BIN" "artifacts/codepic-linux-amd64${{ matrix.suffix }}"
             chmod +x "artifacts/codepic-linux-amd64${{ matrix.suffix }}"
             cp "codepic-cli-linux-amd64${{ matrix.suffix }}" "artifacts/codepic-cli-linux-amd64${{ matrix.suffix }}"
           else

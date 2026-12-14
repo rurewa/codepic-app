@@ -17,16 +17,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Linux X11-only (старые дистрибутивы: ALT 10, Ubuntu 20.04, Debian 11)
           - target: linux
+            backend: x11
             suffix: ''
             tags: ''
           - target: linux
+            backend: x11
             suffix: '-cjk'
             tags: 'cjk'
+          # Linux Wayland-enabled (современные: Ubuntu 22.04+, Debian 12+, Fedora 36+, ALT 11)
+          - target: linux
+            backend: wayland
+            suffix: '-wayland'
+            tags: ''
+          - target: linux
+            backend: wayland
+            suffix: '-wayland-cjk'
+            tags: 'cjk'
+          # Windows
           - target: windows
+            backend: ''
             suffix: ''
             tags: ''
           - target: windows
+            backend: ''
             suffix: '-cjk'
             tags: 'cjk'
 
@@ -46,9 +61,9 @@ jobs:
         if: matrix.target == 'windows'
         run: go install github.com/fyne-io/fyne-cross@latest
 
-      # --- Linux GUI: статическая сборка в Alpine (musl) ---
-      - name: Build Linux GUI (static musl)
-        if: matrix.target == 'linux'
+      # --- Linux X11-only: Ubuntu 20.04, glibc 2.31 ---
+      - name: Build Linux GUI (X11-only, glibc 2.31)
+        if: matrix.target == 'linux' && matrix.backend == 'x11'
         env:
           TAGS: ${{ matrix.tags }}
           SUFFIX: ${{ matrix.suffix }}
@@ -61,27 +76,74 @@ jobs:
             -e SUFFIX="$SUFFIX" \
             -e HOST_UID="$(id -u)" \
             -e HOST_GID="$(id -g)" \
-            golang:alpine sh -c '
+            ubuntu:20.04 sh -c '
               set -e
-              apk add --no-cache \
-                gcc musl-dev pkgconf \
-                libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev \
-                libxi-dev libxxf86vm-dev mesa-dev glfw-dev
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev \
+                ca-certificates curl
 
-              TAGS_OPT=""
+              GO_VERSION=1.24.0
+              curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go.tar.gz
+              tar -C /usr/local -xzf /tmp/go.tar.gz
+              export PATH="/usr/local/go/bin:$PATH"
+
+              # Wayland headers in Ubuntu 20.04 are too old (libwayland 1.18).
+              # Force X11-only; runs under XWayland on Wayland sessions.
+              BUILD_TAGS="x11"
               if [ -n "$TAGS" ]; then
-                TAGS_OPT="-tags=$TAGS"
+                BUILD_TAGS="$BUILD_TAGS $TAGS"
               fi
 
-              echo "TAGS_OPT=$TAGS_OPT"
-              CGO_ENABLED=1 go build $TAGS_OPT \
-                -ldflags="-s -w -linkmode external -extldflags=-static" \
+              echo "BUILD_TAGS=$BUILD_TAGS"
+              CGO_ENABLED=1 go build -tags="$BUILD_TAGS" \
+                -ldflags="-s -w" \
                 -o "codepic-linux-amd64${SUFFIX}" ./cmd/codepic
 
               chown "$HOST_UID:$HOST_GID" "codepic-linux-amd64${SUFFIX}"
             '
 
-      - name: Verify Linux binary is static
+      # --- Linux Wayland-enabled: Ubuntu 22.04, glibc 2.35, Wayland + X11 ---
+      - name: Build Linux GUI (Wayland-enabled, glibc 2.35)
+        if: matrix.target == 'linux' && matrix.backend == 'wayland'
+        env:
+          TAGS: ${{ matrix.tags }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          docker run --rm \
+            -v "$PWD":/app \
+            -w /app \
+            -e HOME=/tmp \
+            -e TAGS="$TAGS" \
+            -e SUFFIX="$SUFFIX" \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            ubuntu:22.04 sh -c '
+              set -e
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                gcc libgl1-mesa-dev xorg-dev \
+                libwayland-dev libxkbcommon-dev wayland-protocols \
+                ca-certificates curl
+
+              GO_VERSION=1.24.0
+              curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go.tar.gz
+              tar -C /usr/local -xzf /tmp/go.tar.gz
+              export PATH="/usr/local/go/bin:$PATH"
+
+              # No -tags=x11: compile both Wayland and X11 backends.
+              # Falls back to X11 automatically if Wayland is unavailable.
+              BUILD_TAGS="$TAGS"
+              echo "BUILD_TAGS=$BUILD_TAGS"
+              CGO_ENABLED=1 go build \
+                ${BUILD_TAGS:+-tags="$BUILD_TAGS"} \
+                -ldflags="-s -w" \
+                -o "codepic-linux-amd64${SUFFIX}" ./cmd/codepic
+
+              chown "$HOST_UID:$HOST_GID" "codepic-linux-amd64${SUFFIX}"
+            '
+
+      - name: Verify Linux binary glibc version
         if: matrix.target == 'linux'
         run: |
           BIN="codepic-linux-amd64${{ matrix.suffix }}"
@@ -90,14 +152,24 @@ jobs:
             exit 1
           fi
           file "$BIN"
-          if ! file "$BIN" | grep -qE "statically linked"; then
-            echo "❌ Binary is NOT statically linked"
-            ldd "$BIN" || true
+          echo "=== glibc version required ==="
+          MAX_GLIBC=$(objdump -T "$BIN" 2>/dev/null | grep -oP "GLIBC_\K[0-9.]+" | sort -V | tail -1 || echo "none")
+          echo "Max required glibc: $MAX_GLIBC"
+
+          if [ "${{ matrix.backend }}" = "x11" ]; then
+            LIMIT="2.32"
+          else
+            LIMIT="2.36"
+          fi
+          echo "Limit for backend=${{ matrix.backend }}: $LIMIT"
+
+          if [ "$MAX_GLIBC" != "none" ] && [ "$(printf '%s\n' "$LIMIT" "$MAX_GLIBC" | sort -V | tail -1)" != "$LIMIT" ]; then
+            echo "❌ Binary requires glibc $MAX_GLIBC, newer than $LIMIT"
             exit 1
           fi
-          echo "✓ Static binary confirmed"
+          echo "✓ glibc $MAX_GLIBC is within limit $LIMIT"
 
-      # --- Windows GUI: fyne-cross (mingw, без glibc) ---
+      # --- Windows GUI ---
       - name: Build Windows GUI with fyne-cross
         if: matrix.target == 'windows'
         run: |
@@ -122,8 +194,9 @@ jobs:
           echo "=== fyne-cross/dist/windows-amd64 ==="
           ls -lah fyne-cross/dist/windows-amd64/ || true
 
-      # --- CLI: всегда без CGO, статический ---
+      # --- CLI: только для X11 (CLI без CGO, не зависит от backend) ---
       - name: Build CLI
+        if: matrix.target == 'linux' && matrix.backend == 'x11' || matrix.target == 'windows'
         run: |
           if [ "${{ matrix.target }}" = "linux" ]; then
             CGO_ENABLED=0 go build -tags="${{ matrix.tags }}" -ldflags="-s -w" \
@@ -134,12 +207,12 @@ jobs:
           fi
 
       - name: Install nfpm
-        if: matrix.target == 'linux'
+        if: matrix.target == 'linux' && matrix.backend == 'x11'
         run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
 
-      # --- .deb и .rpm: упаковка статического бинарника напрямую ---
+      # --- .deb и .rpm: только для X11 (стабильные дистрибутивы) ---
       - name: Build .deb and .rpm
-        if: matrix.target == 'linux'
+        if: matrix.target == 'linux' && matrix.backend == 'x11'
         run: |
           set -euo pipefail
 
@@ -246,7 +319,11 @@ jobs:
             fi
             cp "$BIN" "artifacts/codepic-linux-amd64${{ matrix.suffix }}"
             chmod +x "artifacts/codepic-linux-amd64${{ matrix.suffix }}"
-            cp "codepic-cli-linux-amd64${{ matrix.suffix }}" "artifacts/codepic-cli-linux-amd64${{ matrix.suffix }}"
+
+            # CLI only for X11 build (CLI does not depend on GUI backend)
+            if [ "${{ matrix.backend }}" = "x11" ]; then
+              cp "codepic-cli-linux-amd64${{ matrix.suffix }}" "artifacts/codepic-cli-linux-amd64${{ matrix.suffix }}"
+            fi
           else
             echo "=== Contents of fyne-cross/dist/windows-amd64 ==="
             ls -lah fyne-cross/dist/windows-amd64/ || true
@@ -349,6 +426,8 @@ jobs:
             codepic-linux-amd64-cjk.deb \
             codepic-linux-amd64-cjk.rpm \
             codepic-cli-linux-amd64-cjk \
+            codepic-linux-amd64-wayland \
+            codepic-linux-amd64-wayland-cjk \
             codepic-windows-amd64.zip \
             codepic-cli-windows-amd64.exe \
             codepic-windows-amd64-cjk.zip \
@@ -364,7 +443,7 @@ jobs:
             echo "Some artifacts are missing — aborting release."
             exit 1
           fi
-          echo "✓ All 12 artifacts present"
+          echo "✓ All 14 artifacts present"
 
       - name: Build multilingual release body
         run: |

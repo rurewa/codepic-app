@@ -23,22 +23,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Linux binaries and packages were dynamically linked against glibc 2.34,
   failing on distributions with older glibc — most notably **ALT Linux 10**
   (glibc 2.32) with:
-/lib64/libc.so.6: version `GLIBC_2.34' not found (required by codepic)
 
-Linux builds are now compiled against **musl** and are fully **static**,
-with no dependency on the system's glibc. This affects:
-- `codepic-linux-amd64` (plain binary)
-- `codepic-linux-amd64-cjk` (plain binary)
-- `codepic-linux-amd64.deb` / `.rpm`
-- `codepic-linux-amd64-cjk.deb` / `.rpm`
+  /lib64/libc.so.6: version `GLIBC_2.34' not found (required by codepic)
+
 
 ### Changed
-- Linux GUI is now built in a `golang:alpine` container with
-`CGO_ENABLED=1` and `-linkmode external -extldflags=-static`.
-- CI pipeline now fails early if the resulting Linux binary is not
-statically linked (`file` + `grep "statically linked"`), preventing
-this regression from slipping through again.
-- Windows builds are unchanged — mingw output does not depend on glibc.
+- **Linux distribution split into two builds:**
+- **X11 build** (default, no suffix) — compiled on Ubuntu 20.04 with
+  `-tags=x11`, requires glibc ≥ 2.31. Works on ALT Linux 10/11,
+  Ubuntu 20.04+, Debian 11+, RHEL 8+. On Wayland sessions it runs
+  through XWayland (transparent to the user). Includes `.deb`, `.rpm`,
+  plain binary, and CLI.
+- **Wayland-enabled build** (`-wayland` suffix) — compiled on Ubuntu 22.04
+  with native Wayland + X11 backends, requires glibc ≥ 2.35. For modern
+  distros (Ubuntu 22.04+, Debian 12+, Fedora 36+, ALT Sisyphus) and
+  pure Wayland compositors without XWayland (Sway, Hyprland with
+  `xwayland disable`). Plain binary only.
+- CI verifies the maximum required glibc version for each build
+(`≤ 2.32` for X11, `≤ 2.36` for Wayland) and fails if the limit is
+exceeded — preventing regressions.
+- Windows builds unchanged — mingw output does not depend on glibc.
+
+## [1.4.0] - 2026-12-13
+
 
 ## [1.4.0] - 2026-12-13
 

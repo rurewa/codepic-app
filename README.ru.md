@@ -19,7 +19,7 @@
   100% local · никакой телеметрии · никаких сетевых запросов
 </p>
 
-> **Что нового в v1.4.0:** интеграция с меню приложений, обычный Linux-бинарник. [Подробнее →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.0)
+> **Что нового в v1.4.1:** две Linux-сборки (X11 + Wayland), фикс glibc для ALT Linux 10. [Подробнее →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.1)
 
 ---
 
@@ -48,14 +48,15 @@
 - 🎛 **Гибкое оформление** — отступы, скругления, размер шрифта, номера строк, тень, градиент и прозрачный фон.
 - 📋 **Копирование в один клик** — готовый PNG сразу в буфере обмена.
 - 💾 **Пресеты** — сохранение и загрузка комбинаций «тема + оформление».
-- 📦 **Статический бинарник** — Linux-сборка не зависит от glibc (musl).
-- 🖥 **Кроссплатформенность** — Linux и Windows, GUI и CLI.
+- 📦 **Две Linux-сборки** — X11 (glibc 2.31+, работает на ALT Linux 10, Ubuntu 20.04+, Debian 11+) и Wayland-enabled (glibc 2.35+, нативный Wayland на современных дистрибутивах). CLI полностью статический, без зависимости от glibc.
+- 🌐 **Кроссплатформенность** — Linux и Windows, GUI и CLI.
 
 ## ⚠️ Известные ограничения
 
-- **Эмодзи** не поддерживаются ни в стандартной, ни в CJK-редакции. Моноширинные шрифты для кода не содержат эмодзи-глифов, а движок рендеринга (`golang.org/x/image/font/opentype`) не поддерживает цветные эмодзи (`COLR`/`CPAL`). Символ `⚠` (без variation selector) отображается как чёрно-белый глиф; 🚀, ✅ и подобные — не отображаются.
+- **Эмодзи** не поддерживаются ни в одной редакции. Моноширинные шрифты для кода не содержат эмодзи-глифов, а движок рендеринга (`golang.org/x/image/font/opentype`) не поддерживает цветные эмодзи (`COLR`/`CPAL`). Символ `⚠` (без variation selector) отображается как чёрно-белый глиф; 🚀, ✅ и подобные — не отображаются.
   **Workaround:** используйте текстовые маркеры — `[START]`, `[OK]`, `[WARN]`, `[BUG]` вместо 🚀, ✅, ⚠️, 🐛. Они отображаются корректно и выглядят аккуратно.
 - **Лигатуры** (`!=` → `≠`, `->` → `→`) не применяются автоматически: `opentype` не поддерживает OpenType-фичи лигатур. В дорожной карте.
+- **Linux backend** — X11-сборка в Wayland-сессиях работает через XWayland (в большинстве случаев прозрачно). Чистые Wayland-композиторы без XWayland (например, Sway с `xwayland disable`) требуют Wayland-сборку.
 
 ## 📦 Две редакции
 
@@ -99,17 +100,25 @@ sudo rpm -i ./codepic-linux-amd64.rpm
 sudo dnf install ./codepic-linux-amd64-cjk.rpm
 ```
 
+> **Примечание:** пакеты `.deb` и `.rpm` собраны **только для X11** — работают на всех дистрибутивах через XWayland. Wayland-сборка поставляется только как обычный бинарник.
+
 ### Любой Linux, без установки
 
+**X11-сборка** (по умолчанию, работает на всех дистрибутивах с 2020 года, glibc 2.31+):
+
 ```bash
-# Standard
 chmod +x codepic-linux-amd64
 ./codepic-linux-amd64
-
-# CJK
-chmod +x codepic-linux-amd64-cjk
-./codepic-linux-amd64-cjk
 ```
+
+**Wayland-сборка** (нативный Wayland, только современные дистрибутивы, glibc 2.35+):
+
+```bash
+chmod +x codepic-linux-amd64-wayland
+./codepic-linux-amd64-wayland
+```
+
+> Не уверены, какую выбрать? Используйте **X11-сборку** — она работает везде, включая Wayland-сессии через XWayland.
 
 > **Wayland**: для копирования в буфер обмена требуется `wl-clipboard`.
 > Установка: `sudo apt install wl-clipboard` (Debian/Ubuntu), `sudo pacman -S wl-clipboard` (Arch), `sudo dnf install wl-clipboard` (Fedora/ALT).
@@ -219,7 +228,7 @@ mv codepic-cli-linux-amd64 codepic-cli
 | `--list-presets` | — | Показать пресеты и выйти |
 | `--list-themes` | — | Показать темы и выйти |
 | `--copy` | `false` | Скопировать PNG в буфер обмена |
-| `-h` | — | Справка |
+| `--help` | — | Справка |
 
 ### Буфер обмена в CLI
 
@@ -264,32 +273,49 @@ go build -o codepic ./cmd/codepic
 go build -tags=cjk -o codepic-cjk ./cmd/codepic
 ```
 
-### Релизная сборка (статический musl, без glibc)
+### Релизная сборка (Linux)
+
+Linux-бинарники собираются в Docker-контейнерах, чтобы контролировать требуемую версию glibc.
+
+**X11-сборка** (по умолчанию, glibc 2.31+, совместима с ALT Linux 10, Ubuntu 20.04+):
 
 ```bash
-# Standard
-fyne-cross linux \
+docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp ubuntu:20.04 sh -c '
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev ca-certificates curl
+  curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz | tar -C /usr/local -xz
+  export PATH="/usr/local/go/bin:$PATH"
+  CGO_ENABLED=1 go build -tags="x11" -ldflags="-s -w" -o codepic-linux-amd64 ./cmd/codepic
+'
+```
+
+**Wayland-сборка** (нативный Wayland + X11, glibc 2.35+, для современных дистрибутивов):
+
+```bash
+docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp ubuntu:22.04 sh -c '
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    gcc libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols ca-certificates curl
+  curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz | tar -C /usr/local -xz
+  export PATH="/usr/local/go/bin:$PATH"
+  CGO_ENABLED=1 go build -ldflags="-s -w" -o codepic-linux-amd64-wayland ./cmd/codepic
+'
+```
+
+### Релизная сборка (Windows)
+
+Windows GUI использует `fyne-cross` с mingw — glibc не задействован:
+
+```bash
+fyne-cross windows \
   -arch=amd64 \
   -icon assets/icons/icon.png \
   -app-id io.github.rurewa.codepic \
   -name codepic \
   -ldflags=-s -ldflags=-w \
   ./cmd/codepic
-
-# CJK
-fyne-cross linux \
-  -arch=amd64 \
-  -icon assets/icons/icon.png \
-  -app-id io.github.rurewa.codepic \
-  -name codepic-cjk \
-  -tags=cjk \
-  -ldflags=-s -ldflags=-w \
-  ./cmd/codepic
 ```
 
-> **Про `-ldflags`:** флаг передаётся дважды (`-ldflags=-s -ldflags=-w`), потому что `fyne-cross` капризно парсит строку с кавычками `"-s -w"`. Это особенность утилиты, не ошибка.
-
-Артефакты появятся в `fyne-cross/dist/linux-amd64/`. Windows-сборка — замените `linux` на `windows`.
+> **Про `-ldflags`:** флаг передаётся дважды (`-ldflags=-s -ldflags=-w`), потому что `fyne-cross` капризно парсит строку с кавычками `"-s -w"`. Это касается только Windows-сборки — Linux собирается обычным `go build`.
 
 ### Иконки
 
@@ -302,8 +328,9 @@ python3 tools/genicon.py
 
 ## ✅ Проверено на
 
-- **ALT Linux 11** (KDE Plasma, Wayland): установка `.rpm`, пункт в меню приложений, обе редакции — Standard и CJK.
-- **Linux (static musl)**: обычный бинарник запускается на любом дистрибутиве без glibc.
+- **ALT Linux 10** (glibc 2.32): X11-сборка — обычный бинарник и `.rpm`. Это была исходная проблема `GLIBC_2.34 not found`, исправлена в v1.4.1.
+- **ALT Linux 11** (glibc 2.38, KDE Plasma, Wayland): X11-сборка (через XWayland) и Wayland-сборка (нативно). Установка `.rpm`, пункт в меню приложений, обе редакции — Standard и CJK.
+- **Linux (любой дистрибутив)**: статический CLI-бинарник, без зависимости от glibc.
 - **Windows 10/11**: распаковка `.zip` и запуск (SmartScreen предупредит при первом запуске).
 
 > Нашли проблему в вашем дистрибутиве? [Создайте Issue](https://github.com/rurewa/codepic-app/issues) — отчёты с реальных систем ценнее всего.
@@ -316,7 +343,7 @@ python3 tools/genicon.py
 
 - [Fyne](https://fyne.io/) — кроссплатформенный GUI-фреймворк на Go.
 - [Chroma](https://github.com/alecthomas/chroma) — подсветка синтаксиса для 200+ языков.
-- [fyne-cross](https://github.com/fyne-io/fyne-cross) — статическая и кросс-платформенная сборка.
+- [fyne-cross](https://github.com/fyne-io/fyne-cross) — кросс-компиляция для Windows.
 - [nFPM](https://nfpm.goreleaser.com/) — сборка `.deb` и `.rpm`.
 - [JetBrains Maple Mono](https://github.com/SpaceTimee/Fusion-JetBrainsMapleMono) — шрифт CJK-редакции.
 - [Codeshot](https://www.codeshot.app/) — вдохновение и референс UX.
@@ -336,10 +363,12 @@ python3 tools/genicon.py
 - [x] Многоязычные описания релизов (`docs/release-notes/<tag>/{en,ru,zh}.md`)
 - [x] v1.3.1 — фикс отсутствующего Windows GUI-архива
 - [x] v1.4.0 — `.desktop` в `.deb`/`.rpm`, интеграция с меню приложений, plain Linux binary
+- [x] v1.4.1 — две Linux-сборки (X11 + Wayland), фикс glibc для ALT Linux 10
 
 ### Планируется
 - [ ] AppImage *(инфраструктура готова)*
 - [ ] `--remove-preset` в CLI *(быстро)*
+- [ ] Combo `.deb`/`.rpm` с обоими бинарниками (X11 + Wayland) и обёрткой с автоопределением сессии *(если появятся запросы)*
 - [ ] Color picker для фона и градиента *(средне)*
 - [ ] Лигатуры (`!=` → `≠`, `->` → `→`) *(большая задача: `go-text/typesetting`)*
 - [ ] Подсветка кода в редакторе (`TextGrid`) *(большая задача)*

@@ -19,7 +19,7 @@
   100% 本地运行 · 无遥测 · 无网络请求
 </p>
 
-> **v1.4.0 更新内容：** 桌面菜单集成、普通 Linux 二进制文件。[了解更多 →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.0)
+> **v1.4.1 更新内容：** 两个 Linux 版本（X11 + Wayland），修复 ALT Linux 10 的 glibc 问题。[了解更多 →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.1)
 
 ---
 
@@ -48,14 +48,15 @@
 - 🎛 **灵活的样式设置** —— 内边距、圆角、字体大小、行号、阴影、渐变和透明背景。
 - 📋 **一键复制** —— 生成的 PNG 直接进入剪贴板。
 - 💾 **预设** —— 保存和加载「主题 + 样式」的组合。
-- 📦 **静态二进制文件** —— Linux 构建不依赖 glibc（musl）。
-- 🖥 **跨平台** —— Linux 和 Windows，提供 GUI 和 CLI。
+- 📦 **两个 Linux 版本** —— X11（glibc 2.31+，适用于 ALT Linux 10、Ubuntu 20.04+、Debian 11+）和 Wayland-enabled（glibc 2.35+，在现代发行版上原生支持 Wayland）。CLI 完全静态，不依赖 glibc。
+- 🌐 **跨平台** —— Linux 和 Windows，提供 GUI 和 CLI。
 
 ## ⚠️ 已知限制
 
-- **不支持 Emoji**（标准版和 CJK 版均不支持）。等宽代码字体不包含 Emoji 字形，渲染引擎（`golang.org/x/image/font/opentype`）也不支持彩色 Emoji（`COLR`/`CPAL`）。符号 `⚠`（不带变体选择符）会渲染为黑白字形；🚀、✅ 等则完全不会渲染。
+- **不支持 Emoji**（两个版本均不支持）。等宽代码字体不包含 Emoji 字形，渲染引擎（`golang.org/x/image/font/opentype`）也不支持彩色 Emoji（`COLR`/`CPAL`）。符号 `⚠`（不带变体选择符）会渲染为黑白字形；🚀、✅ 等则完全不会渲染。
   **变通方法：** 使用文本标记 —— 用 `[START]`、`[OK]`、`[WARN]`、`[BUG]` 替代 🚀、✅、⚠️、🐛。它们能正确渲染，外观整洁。
 - **连字（Ligatures）**（`!=` → `≠`、`->` → `→`）不会被自动应用：`opentype` 不支持 OpenType 连字特性。已在路线图中。
+- **Linux 后端** —— X11 版本在 Wayland 会话中通过 XWayland 运行（大多数情况下对用户透明）。无 XWayland 的纯 Wayland 合成器（例如 Sway 设置 `xwayland disable`）需要 Wayland 版本。
 
 ## 📦 两个版本
 
@@ -99,17 +100,25 @@ sudo rpm -i ./codepic-linux-amd64.rpm
 sudo dnf install ./codepic-linux-amd64-cjk.rpm
 ```
 
+> **注意：** `.deb` 和 `.rpm` 包**仅提供 X11 版本** —— 可通过 XWayland 在所有发行版上运行。Wayland-enabled 版本仅提供普通二进制文件。
+
 ### 任意 Linux 发行版，无需安装
 
+**X11 版本**（默认，适用于 2020 年以来的所有发行版，glibc 2.31+）：
+
 ```bash
-# Standard
 chmod +x codepic-linux-amd64
 ./codepic-linux-amd64
-
-# CJK
-chmod +x codepic-linux-amd64-cjk
-./codepic-linux-amd64-cjk
 ```
+
+**Wayland 版本**（原生 Wayland，仅现代发行版，glibc 2.35+）：
+
+```bash
+chmod +x codepic-linux-amd64-wayland
+./codepic-linux-amd64-wayland
+```
+
+> 不确定选哪个？使用 **X11 版本** —— 它适用于任何地方，包括通过 XWayland 在 Wayland 会话中运行。
 
 > **Wayland**：复制到剪贴板需要 `wl-clipboard`。
 > 安装方法：`sudo apt install wl-clipboard`（Debian/Ubuntu）、`sudo pacman -S wl-clipboard`（Arch）、`sudo dnf install wl-clipboard`（Fedora/ALT）。
@@ -219,7 +228,7 @@ mv codepic-cli-linux-amd64 codepic-cli
 | `--list-presets` | — | 列出预设并退出 |
 | `--list-themes` | — | 列出主题并退出 |
 | `--copy` | `false` | 将 PNG 复制到剪贴板 |
-| `-h` | — | 显示帮助 |
+| `--help` | — | 显示帮助 |
 
 ### CLI 中的剪贴板
 
@@ -264,32 +273,49 @@ go build -o codepic ./cmd/codepic
 go build -tags=cjk -o codepic-cjk ./cmd/codepic
 ```
 
-### 发布构建（静态 musl，不依赖 glibc）
+### 发布构建（Linux）
+
+Linux 二进制文件在 Docker 容器中构建，以控制所需的 glibc 版本。
+
+**X11 版本**（默认，glibc 2.31+，兼容 ALT Linux 10、Ubuntu 20.04+）：
 
 ```bash
-# Standard
-fyne-cross linux \
+docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp ubuntu:20.04 sh -c '
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev ca-certificates curl
+  curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz | tar -C /usr/local -xz
+  export PATH="/usr/local/go/bin:$PATH"
+  CGO_ENABLED=1 go build -tags="x11" -ldflags="-s -w" -o codepic-linux-amd64 ./cmd/codepic
+'
+```
+
+**Wayland 版本**（原生 Wayland + X11，glibc 2.35+，适用于现代发行版）：
+
+```bash
+docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp ubuntu:22.04 sh -c '
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    gcc libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols ca-certificates curl
+  curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz | tar -C /usr/local -xz
+  export PATH="/usr/local/go/bin:$PATH"
+  CGO_ENABLED=1 go build -ldflags="-s -w" -o codepic-linux-amd64-wayland ./cmd/codepic
+'
+```
+
+### 发布构建（Windows）
+
+Windows GUI 使用 `fyne-cross` 和 mingw —— 不涉及 glibc：
+
+```bash
+fyne-cross windows \
   -arch=amd64 \
   -icon assets/icons/icon.png \
   -app-id io.github.rurewa.codepic \
   -name codepic \
   -ldflags=-s -ldflags=-w \
   ./cmd/codepic
-
-# CJK
-fyne-cross linux \
-  -arch=amd64 \
-  -icon assets/icons/icon.png \
-  -app-id io.github.rurewa.codepic \
-  -name codepic-cjk \
-  -tags=cjk \
-  -ldflags=-s -ldflags=-w \
-  ./cmd/codepic
 ```
 
-> **关于 `-ldflags`：** 该参数需要传递两次（`-ldflags=-s -ldflags=-w`），因为 `fyne-cross` 对带引号的字符串 `"-s -w"` 解析不稳定。这是工具的怪异行为，不是 bug。
-
-构建产物会出现在 `fyne-cross/dist/linux-amd64/`。Windows 构建 —— 将 `linux` 替换为 `windows`。
+> **关于 `-ldflags`：** 该参数需要传递两次（`-ldflags=-s -ldflags=-w`），因为 `fyne-cross` 对带引号的字符串 `"-s -w"` 解析不稳定。仅适用于 Windows 构建 —— Linux 使用普通的 `go build`。
 
 ### 图标
 
@@ -302,8 +328,9 @@ python3 tools/genicon.py
 
 ## ✅ 已测试平台
 
-- **ALT Linux 11**（KDE Plasma、Wayland）：`.rpm` 安装、桌面菜单项、Standard 和 CJK 两个版本。
-- **Linux（静态 musl）**：普通二进制文件可在任何发行版上运行，无需 glibc。
+- **ALT Linux 10**（glibc 2.32）：X11 版本 —— 普通二进制文件和 `.rpm`。这是原始的 `GLIBC_2.34 not found` 问题，已在 v1.4.1 中修复。
+- **ALT Linux 11**（glibc 2.38，KDE Plasma，Wayland）：X11 版本（通过 XWayland）和 Wayland 版本（原生）。`.rpm` 安装、桌面菜单项、Standard 和 CJK 两个版本。
+- **Linux（任意发行版）**：静态 CLI 二进制文件，不依赖 glibc。
 - **Windows 10/11**：解压 `.zip` 并运行（首次启动时会出现 SmartScreen 警告）。
 
 > 在您的发行版上发现问题？[提交 Issue](https://github.com/rurewa/codepic-app/issues) —— 来自真实系统的报告最有价值。
@@ -316,7 +343,7 @@ python3 tools/genicon.py
 
 - [Fyne](https://fyne.io/) —— Go 的跨平台 GUI 框架。
 - [Chroma](https://github.com/alecthomas/chroma) —— 支持 200+ 语言的语法高亮。
-- [fyne-cross](https://github.com/fyne-io/fyne-cross) —— 静态和跨平台构建。
+- [fyne-cross](https://github.com/fyne-io/fyne-cross) —— Windows 交叉编译。
 - [nFPM](https://nfpm.goreleaser.com/) —— 构建 `.deb` 和 `.rpm` 包。
 - [JetBrains Maple Mono](https://github.com/SpaceTimee/Fusion-JetBrainsMapleMono) —— CJK 版本的字体。
 - [Codeshot](https://www.codeshot.app/) —— 灵感和 UX 参考。
@@ -336,10 +363,12 @@ python3 tools/genicon.py
 - [x] 多语言发布说明（`docs/release-notes/<tag>/{en,ru,zh}.md`）
 - [x] v1.3.1 —— 修复发布流程中缺失的 Windows GUI 归档
 - [x] v1.4.0 —— `.deb`/`.rpm` 中的 `.desktop` 文件，桌面菜单集成，plain Linux binary
+- [x] v1.4.1 —— 两个 Linux 版本（X11 + Wayland），修复 ALT Linux 10 的 glibc 问题
 
 ### 计划中
 - [ ] AppImage *（基础设施已就绪）*
 - [ ] CLI 中的 `--remove-preset` *（快速）*
+- [ ] 包含两个二进制文件（X11 + Wayland）和会话自动检测包装器的组合 `.deb`/`.rpm` *（如有需求）*
 - [ ] 背景和渐变的颜色选择器 *（中等）*
 - [ ] 连字（`!=` → `≠`、`->` → `→`）*（大型任务：`go-text/typesetting`）*
 - [ ] 编辑器中的语法高亮（`TextGrid`）*（大型任务）*

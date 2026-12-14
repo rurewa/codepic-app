@@ -19,7 +19,7 @@
   100% local · no telemetry · no network calls
 </p>
 
-> **What's new in v1.4.0:** desktop menu integration, plain Linux binary. [Read more →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.0)
+> **What's new in v1.4.1:** dual Linux builds (X11 + Wayland), fixed ALT Linux 10 glibc issue. [Read more →](https://github.com/rurewa/codepic-app/releases/tag/v1.4.1)
 
 ---
 
@@ -48,14 +48,15 @@
 - 🎛 **Flexible styling** — padding, corner radius, font size, line numbers, shadow, gradient, and transparent background.
 - 📋 **One-click copy** — ready PNG straight to your clipboard.
 - 💾 **Presets** — save and load combinations of "theme + styling".
-- 📦 **Static binary** — Linux build has no glibc dependency (musl).
-- 🖥 **Cross-platform** — Linux and Windows, both GUI and CLI.
+- 📦 **Dual Linux builds** — X11 (glibc 2.31+, works on ALT Linux 10, Ubuntu 20.04+, Debian 11+) and Wayland-enabled (glibc 2.35+, native Wayland on modern distros). CLI is fully static with no glibc dependency.
+- 🌐 **Cross-platform** — Linux and Windows, both GUI and CLI.
 
 ## ⚠️ Known limitations
 
 - **Emoji** are not supported in either edition. Monospace code fonts don't contain emoji glyphs, and the rendering engine (`golang.org/x/image/font/opentype`) doesn't support color emoji (`COLR`/`CPAL`). The symbol `⚠` (without variation selector) is rendered as a black-and-white glyph; 🚀, ✅ and similar are not rendered at all.
   **Workaround:** use text markers — `[START]`, `[OK]`, `[WARN]`, `[BUG]` instead of 🚀, ✅, ⚠️, 🐛. They render correctly and look neat.
 - **Ligatures** (`!=` → `≠`, `->` → `→`) are not applied automatically: `opentype` doesn't support OpenType ligature features. On the roadmap.
+- **Linux backend** — X11 build runs through XWayland on Wayland sessions (transparent in most cases). Pure Wayland compositors without XWayland (e.g., Sway with `xwayland disable`) require the Wayland-enabled build.
 
 ## 📦 Two editions
 
@@ -99,17 +100,25 @@ sudo rpm -i ./codepic-linux-amd64.rpm
 sudo dnf install ./codepic-linux-amd64-cjk.rpm
 ```
 
+> **Note:** `.deb` and `.rpm` packages are **X11-only** — they work on all distros via XWayland. The Wayland-enabled build is shipped as a plain binary only.
+
 ### Any Linux, no installation
 
+**X11 build** (default, works on all distros from 2020+, glibc 2.31+):
+
 ```bash
-# Standard
 chmod +x codepic-linux-amd64
 ./codepic-linux-amd64
-
-# CJK
-chmod +x codepic-linux-amd64-cjk
-./codepic-linux-amd64-cjk
 ```
+
+**Wayland build** (native Wayland, modern distros only, glibc 2.35+):
+
+```bash
+chmod +x codepic-linux-amd64-wayland
+./codepic-linux-amd64-wayland
+```
+
+> Not sure which to pick? Use the **X11 build** — it works everywhere, including Wayland sessions through XWayland.
 
 > **Wayland**: copying to the clipboard requires `wl-clipboard`.
 > Install: `sudo apt install wl-clipboard` (Debian/Ubuntu), `sudo pacman -S wl-clipboard` (Arch), `sudo dnf install wl-clipboard` (Fedora/ALT).
@@ -219,7 +228,7 @@ For convenience, put `codepic-cli` in your `$PATH`.
 | `--list-presets` | — | List presets and exit |
 | `--list-themes` | — | List themes and exit |
 | `--copy` | `false` | Copy PNG to clipboard |
-| `-h` | — | Help |
+| `--help` | — | Show help |
 
 ### Clipboard in the CLI
 
@@ -264,32 +273,49 @@ go build -o codepic ./cmd/codepic
 go build -tags=cjk -o codepic-cjk ./cmd/codepic
 ```
 
-### Release build (static musl, no glibc)
+### Release build (Linux)
+
+Linux binaries are built inside Docker containers to control the required glibc version.
+
+**X11 build** (default, glibc 2.31+, compatible with ALT Linux 10, Ubuntu 20.04+):
 
 ```bash
-# Standard
-fyne-cross linux \
+docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp ubuntu:20.04 sh -c '
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev ca-certificates curl
+  curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz | tar -C /usr/local -xz
+  export PATH="/usr/local/go/bin:$PATH"
+  CGO_ENABLED=1 go build -tags="x11" -ldflags="-s -w" -o codepic-linux-amd64 ./cmd/codepic
+'
+```
+
+**Wayland build** (native Wayland + X11, glibc 2.35+, for modern distros):
+
+```bash
+docker run --rm -v "$PWD":/app -w /app -e HOME=/tmp ubuntu:22.04 sh -c '
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    gcc libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols ca-certificates curl
+  curl -fsSL https://go.dev/dl/go1.24.0.linux-amd64.tar.gz | tar -C /usr/local -xz
+  export PATH="/usr/local/go/bin:$PATH"
+  CGO_ENABLED=1 go build -ldflags="-s -w" -o codepic-linux-amd64-wayland ./cmd/codepic
+'
+```
+
+### Release build (Windows)
+
+Windows GUI uses `fyne-cross` with mingw — no glibc involved:
+
+```bash
+fyne-cross windows \
   -arch=amd64 \
   -icon assets/icons/icon.png \
   -app-id io.github.rurewa.codepic \
   -name codepic \
   -ldflags=-s -ldflags=-w \
   ./cmd/codepic
-
-# CJK
-fyne-cross linux \
-  -arch=amd64 \
-  -icon assets/icons/icon.png \
-  -app-id io.github.rurewa.codepic \
-  -name codepic-cjk \
-  -tags=cjk \
-  -ldflags=-s -ldflags=-w \
-  ./cmd/codepic
 ```
 
-> **About `-ldflags`:** the flag is passed twice (`-ldflags=-s -ldflags=-w`) because `fyne-cross` parses the quoted string `"-s -w"` unpredictably. This is a quirk of the tool, not a bug.
-
-Artifacts will appear in `fyne-cross/dist/linux-amd64/`. For a Windows build — replace `linux` with `windows`.
+> **About `-ldflags` for `fyne-cross`:** the flag is passed twice (`-ldflags=-s -ldflags=-w`) because `fyne-cross` parses the quoted string `"-s -w"` unpredictably. This applies only to the Windows build — Linux uses plain `go build`.
 
 ### Icons
 
@@ -302,8 +328,9 @@ python3 tools/genicon.py
 
 ## ✅ Tested on
 
-- **ALT Linux 11** (KDE Plasma, Wayland): `.rpm` install, desktop menu entry, both Standard and CJK editions.
-- **Linux (static musl)**: plain binary runs on any distribution without glibc.
+- **ALT Linux 10** (glibc 2.32): X11 build — plain binary and `.rpm`. This was the original `GLIBC_2.34 not found` issue, fixed in v1.4.1.
+- **ALT Linux 11** (glibc 2.38, KDE Plasma, Wayland): X11 build (via XWayland) and Wayland build (native). `.rpm` install, desktop menu entry, both Standard and CJK editions.
+- **Linux (any distro)**: static CLI binary, no glibc dependency.
 - **Windows 10/11**: `.zip` extract and run (SmartScreen warning expected on first launch).
 
 > Found an issue on your distribution? [Open an issue](https://github.com/rurewa/codepic-app/issues) — reports from real systems are the most valuable.
@@ -316,7 +343,7 @@ This project is distributed under the **MIT** license. See [LICENSE](LICENSE).
 
 - [Fyne](https://fyne.io/) — cross-platform GUI framework for Go.
 - [Chroma](https://github.com/alecthomas/chroma) — syntax highlighting for 200+ languages.
-- [fyne-cross](https://github.com/fyne-io/fyne-cross) — static and cross-platform builds.
+- [fyne-cross](https://github.com/fyne-io/fyne-cross) — Windows cross-compilation.
 - [nFPM](https://nfpm.goreleaser.com/) — building `.deb` and `.rpm` packages.
 - [JetBrains Maple Mono](https://github.com/SpaceTimee/Fusion-JetBrainsMapleMono) — font for the CJK edition.
 - [Codeshot](https://www.codeshot.app/) — inspiration and UX reference.
@@ -336,10 +363,12 @@ This project is distributed under the **MIT** license. See [LICENSE](LICENSE).
 - [x] Multilingual release notes (`docs/release-notes/<tag>/{en,ru,zh}.md`)
 - [x] v1.3.1 — fix missing Windows GUI archive in the release pipeline
 - [x] v1.4.0 — `.desktop` files in `.deb`/`.rpm`, desktop menu integration, plain Linux binary
+- [x] v1.4.1 — dual Linux builds (X11 + Wayland), fix ALT Linux 10 glibc issue
 
 ### Planned
 - [ ] AppImage *(infrastructure ready)*
 - [ ] `--remove-preset` in CLI *(quick)*
+- [ ] Combo `.deb`/`.rpm` with both X11 and Wayland binaries + session auto-detect wrapper *(if requested)*
 - [ ] Color picker for background and gradient *(medium)*
 - [ ] Ligatures (`!=` → `≠`, `->` → `→`) *(large task: `go-text/typesetting`)*
 - [ ] Syntax highlighting in the editor (`TextGrid`) *(large task)*
